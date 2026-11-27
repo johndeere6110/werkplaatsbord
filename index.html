@@ -287,7 +287,7 @@ textarea{min-height:84px;resize:vertical}
 <script>
 (function(){
 "use strict";
-const VERSIE = 19; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 20; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -381,7 +381,9 @@ const LIJST_KOPPEL = {
   "1417": ["Volvo mobiele kraan (oud)"], "1104": ["Doosan mobiele (***)", "Doosan mobiele kraan"], "1105": ["Doosan rups (***)", "Doosan rupskraan"],
   "1106": ["Kobelco SK210-11 (***)", "Kobelco rupskraan (groot)"], "1000": ["Volvo L60E"], "1001": ["Volvo L60F"]
 };
-const LIJST_VERSIE = 1;
+const LIJST_VERSIE = 2;
+// Uit de lijst gehaald (dubbel: 1424 Citroën ë *** = 1419 ë-Berlingo ***). Al ingelezen? Dan weg, als er nog niks bij staat.
+const LIJST_VERVALLEN = ["1424"];
 // Eén keer per apparaat (wpbLijst): de machinelijst van de werkplaats erin zetten. Met de groep pas na een geslaagde
 // sync, zodat het apparaat ziet wat er al is. Bestaande machines houden hun naam en alles wat erbij staat; ze krijgen
 // alleen nummer, merk/type, bouwjaar en (als dat leeg is) kenteken. Nieuwe machines krijgen id n<nr> met g = 1: wat al in
@@ -411,6 +413,11 @@ function lijstInlezen() {
     meta[id] = { s: "machine", g: 1 };
     if (groepAan()) dirty.add(id);
     veranderd = true;
+  }
+  for (const nr of LIJST_VERVALLEN) {
+    const id = "n" + nr, m = mach(id);
+    if (!m || m.nr !== nr || [db.meldingen, db.onderhoud, db.keuringen].some(l => l.some(x => x.machineId === id))) continue;
+    verwijder("machine", id); veranderd = true;
   }
   store.set("wpbLijst", LIJST_VERSIE);
   if (veranderd) { bewaar(); planSync(); }
