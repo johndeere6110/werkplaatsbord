@@ -370,7 +370,8 @@ function dagelijks() {
     return l.some(function (b) { return b.t > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : String(r[6]) === 'ja'); });
   });
 }
-// Gemiddeld gebruik (uren per dag) uit de metingen van de laatste 2 jaar, na een eventuele vervangen urenklok; zelfde als in de app.
+// Gemiddeld gebruik (uren per dag) uit de metingen van de laatste 2 jaar, na een eventuele vervangen urenklok; met jaargetijden
+// (zelfde periode vorig jaar) als de metingen dat dekken; zelfde als in de app. perDag = verwacht gebruik de komende 2 weken.
 // Is de stand ouder dan een week: geschatte stand van nu. Tijdstip van de stand: urenT, anders de nieuwste meting met precies die stand.
 function schatting_(m, metingen) {
   if (m.uren == null) return null;
@@ -382,9 +383,20 @@ function schatting_(m, metingen) {
   const l = pt.slice(start); if (l.length < 2) return null;
   const eind = l[l.length - 1];
   const begin = l.filter(function (x) { return eind.t - x.t <= 730 * DAG && eind.t - x.t >= 60 * DAG; })[0] || l[0];
-  const dagen = (eind.t - begin.t) / DAG, perDag = (eind.u - begin.u) / dagen;
-  if (!(dagen >= 60 && perDag > 0 && perDag < 24)) return null;
-  return { nu: Math.round(Number(m.uren) + perDag * (Date.now() - ud) / DAG), perDag: perDag };
+  const dg = (eind.t - begin.t) / DAG, gem = (eind.u - begin.u) / dg;
+  if (!(dg >= 60 && gem > 0 && gem < 24)) return null;
+  // jaargetijden: de uren uit dezelfde periode vorig jaar (of twee jaar terug), als de metingen dat dekken
+  const op = function (t) {
+    for (let i = 1; i < l.length; i++) if (l[i - 1].t <= t && t <= l[i].t) return l[i].t === l[i - 1].t ? l[i].u : l[i - 1].u + (l[i].u - l[i - 1].u) * (t - l[i - 1].t) / (l[i].t - l[i - 1].t);
+    return null;
+  };
+  const nu = Date.now(), dagen = (nu - ud) / DAG, jaren = [365, 730];
+  for (let j = 0; j < jaren.length; j++) {
+    const a = op(ud - jaren[j] * DAG), b = op(nu - jaren[j] * DAG), c = op(nu - (jaren[j] - 14) * DAG);
+    if (a == null || b == null || b < a) continue;
+    return { nu: Math.round(Number(m.uren) + (b - a)), perDag: c != null && c >= b ? (c - b) / 14 : (b - a) / dagen };
+  }
+  return { nu: Math.round(Number(m.uren) + gem * dagen), perDag: gem };
 }
 function dagNr_(ts) { return Math.round(Date.parse(Utilities.formatDate(new Date(ts), 'Europe/Amsterdam', 'yyyy-MM-dd') + 'T00:00:00Z') / DAG); }
 function datum_(ts) { return Utilities.formatDate(new Date(ts), 'Europe/Amsterdam', 'd-M-yyyy'); }
