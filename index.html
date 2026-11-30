@@ -301,7 +301,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 63; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 64; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -372,8 +372,15 @@ function tabScherm(tekst) {
   tabActief = false;
   let el = document.getElementById("tabBezet");
   if (!el) { el = document.createElement("div"); el.id = "tabBezet"; document.body.appendChild(el); }
-  el.innerHTML = `<div><b>Werkplaatsbord</b><p>${tekst}</p><button class="btn primary groot" type="button">Hier verder</button></div>`;
-  el.querySelector("button").onclick = () => { if (tabKanaal) tabKanaal.postMessage({ t: "overnemen", van: tabId }); location.reload(); };
+  el.innerHTML = `<div><b>Werkplaatsbord</b><p>${tekst}</p><button class="btn primary groot" type="button" id="tabHier">Hier verder</button>
+    <button class="btn groot" type="button" id="tabDicht">Dit venster sluiten</button><p class="hint" id="tabHint" hidden></p></div>`;
+  el.querySelector("#tabHier").onclick = () => { if (tabKanaal) tabKanaal.postMessage({ t: "overnemen", van: tabId }); location.reload(); };
+  // Sluiten mag de browser alleen bij sommige vensters (bv. de geïnstalleerde app); lukt het niet, dan zeggen hoe het wel kan.
+  // Open laten kan ook geen kwaad: dit venster slaat niks op en werkt niks bij.
+  el.querySelector("#tabDicht").onclick = () => {
+    window.close();
+    setTimeout(() => { const h = el.querySelector("#tabHint"); if (h) { h.textContent = "Dit venster mag zichzelf niet sluiten. Klik het tabblad weg met het kruisje. Open laten kan ook geen kwaad: hier wordt niks opgeslagen."; h.hidden = false; } }, 400);
+  };
 }
 if (tabKanaal) {
   tabKanaal.onmessage = e => {
