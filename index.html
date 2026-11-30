@@ -298,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 52; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 53; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -410,6 +410,9 @@ const LIJST_TERUG = { "0715": Date.parse("2026-11-27T15:00:00Z") };
 // Uit de lijst gehaald (1424 = dubbel met 1419; 0703, 0706, 0710 = ingeruild). Al ingelezen? Dan weg, als er nog niks bij staat.
 const LIJST_VERVALLEN = ["1424"];
 // Ingeruild: naar het tabje Ingeruild (bestaat hij niet meer, of is hij weggehaald, dan komt hij daar terug)
+// Terugzetten in het archief alleen als hij vóór dit tijdstip was weggehaald (toen het archief er nog niet was);
+// wie hem daarna bewust weghaalt, krijgt hem niet bij elke update terug.
+const ARCHIEF_TERUG_TOT = Date.parse("2026-11-28T12:00:00+01:00");
 const LIJST_ARCHIEF = { "0703": "ingeruild", "0706": "ingeruild", "0710": "ingeruild", "0107": "weg", "0714": "weg" };
 // Eén keer per apparaat (wpbLijst): de machinelijst van de werkplaats erin zetten. Met de groep pas na een geslaagde
 // sync, zodat het apparaat ziet wat er al is. Bestaande machines houden hun naam en alles wat erbij staat; ze krijgen
@@ -461,7 +464,8 @@ function lijstInlezen() {
   for (const [nr, waarom] of Object.entries(LIJST_ARCHIEF)) {
     const m = db.machines.find(x => x.nr === nr), r = MACHINELIJST.find(x => x[0] === nr);
     if (m) { if (!m.archief) { wijzig("machine", Object.assign({}, m, { archief: waarom })); veranderd = true; } continue; }
-    if (!r) continue;
+    const mt = meta["n" + nr];
+    if (!r || (mt && mt.weg && mt.g > ARCHIEF_TERUG_TOT)) continue; // na de invoering bewust weggehaald: zo laten
     wijzig("machine", { id: "n" + nr, nr, naam: r[1], kenteken: r[2], type: r[3], model: r[4], bouwjaar: r[5], cat: CATS[r[6]], urenteller: !!r[7], uren: null, interval: {}, archief: waarom });
     veranderd = true;
   }
