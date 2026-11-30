@@ -82,6 +82,9 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   week, dan rekent het script met een schatting van nu (gemiddeld gebruik uit de beurten, reparaties en storingen met
   uren). Per telefoon uit te zetten in de app; dat staat in de kolom **schatting** van het blad telefoons (ja/nee).
   Alleen het script opnieuw plakken en een nieuwe versie implementeren; meldingenInstellen hoeft niet opnieuw.
+- **Keuringen terugzetten** die mee weg gingen met een dubbele machine: functie **keuringenTerugzetten** één keer
+  uitvoeren. Ze komen bij de machine uit VERVANG in het script (nu: dubbele Doosan → 1104, Kobelco → 1106), met hun
+  rapporten. Bewust weggehaalde keuringen (machine bestaat nog) blijven weg. Het logboek zegt wat er is teruggezet.
 - **Keuringsrapporten** (PDF of foto, vanaf app-versie 23) komen in dezelfde Drive-map als de foto's, als <id>.pdf; in de
   beschrijving van het bestand staat de machine, de keuring en de datum. Met een ouder script blijven ze op de telefoon
   tot het script is bijgewerkt. **fotosOpruimen** laat rapporten staan.

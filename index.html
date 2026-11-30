@@ -298,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 54; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 55; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1432,7 +1432,9 @@ function machineForm(mid) {
       if (m) { machineDetail(nieuw.id); toast("Opgeslagen"); } else { closeSheet(); toast("Machine toegevoegd"); }
     };
     const dm = ov.querySelector("#delMach");
-    dm && armed(dm, "Zeker? Storingen en onderhoud gaan ook weg", () => {
+    // waarschuwing met wat er mee weg gaat; heeft hij geschiedenis, dan liever naar Ingeruild
+    const mee = m ? [[db.keuringen.filter(x => x.machineId === mid).length, "keuring", "keuringen"], [db.meldingen.filter(x => x.machineId === mid).length, "storing", "storingen"], [db.onderhoud.filter(x => x.machineId === mid).length, "beurt", "beurten"]].filter(x => x[0]).map(x => x[0] + " " + (x[0] === 1 ? x[1] : x[2])) : [];
+    dm && armed(dm, mee.length ? `Zeker? Gaat ook weg: ${mee.join(", ")}` : "Zeker? Tik nog een keer", () => {
       db.meldingen.filter(x => x.machineId === mid).forEach(x => verwijder("storing", x.id));
       db.onderhoud.filter(x => x.machineId === mid).forEach(x => verwijder("onderhoud", x.id));
       db.keuringen.filter(x => x.machineId === mid).forEach(x => verwijder("keuring", x.id));

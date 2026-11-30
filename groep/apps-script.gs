@@ -164,6 +164,30 @@ function bestandSchrijf_(b) {
 }
 
 // Met de hand starten vanuit de editor: foto's van verwijderde storingen naar de prullenbak van Drive (rapporten blijven staan)
+// Eenmalig, zelf uitvoeren in de editor: keuringen (en storingen/onderhoud) terugzetten die mee weg gingen toen hun
+// machine werd weggehaald. Ze worden gekoppeld aan de machine die ervoor in de plaats kwam (VERVANG). Keuringen waarvan
+// de machine er nog is, zijn bewust weggehaald en blijven weg. De app neemt ze over dankzij "terug" (tijdstempel).
+function keuringenTerugzetten() {
+  const VERVANG = { v5: 'n1104', v7: 'n1106' }; // dubbele Doosan (***) -> 1104, Kobelco (***) -> 1106
+  const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), machines = {};
+  for (let i = 1; i < v.length; i++) if (String(v[i][1]) === 'machine') machines[String(v[i][0])] = { weg: !!String(v[i][6]).trim(), naam: (function () { try { return JSON.parse(String(v[i][7])).naam; } catch (x) { return ''; } })() };
+  const nu = Date.now(), log = [], tel = { storing: 0, onderhoud: 0 };
+  for (let i = 1; i < v.length; i++) {
+    const soort = String(v[i][1]);
+    if (['keuring', 'storing', 'onderhoud'].indexOf(soort) < 0 || String(v[i][6]).trim() !== 'verwijderd' || !String(v[i][7]).trim()) continue;
+    let d; try { d = JSON.parse(String(v[i][7])); } catch (x) { continue; }
+    const m = machines[d.machineId];
+    if (m && !m.weg) continue;                                   // machine bestaat nog: bewust weggehaald
+    const doel = VERVANG[d.machineId];
+    if (!doel || !machines[doel] || machines[doel].weg) { if (soort === 'keuring') log.push('NIET teruggezet (machine onbekend): ' + (d.soort || d.id) + ' van ' + d.machineId); continue; }
+    d.machineId = doel; d.terug = nu;
+    sh.getRange(i + 1, 1, 1, KOP.length).setValues([[v[i][0], soort, String(v[i][2]), String(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)]]);
+    if (soort === 'keuring') log.push('Keuring teruggezet: ' + (d.soort || d.id) + ' -> ' + machines[doel].naam); else tel[soort]++;
+  }
+  if (tel.onderhoud || tel.storing) log.push('Ook teruggezet: ' + tel.onderhoud + ' beurten/reparaties en ' + tel.storing + ' storingen.');
+  overzicht_();
+  Logger.log(log.length ? log.join('\n') : 'Niks gevonden om terug te zetten.');
+}
 function fotosOpruimen() {
   const v = blad_(BLAD, KOP).getDataRange().getValues(), nodig = {};
   for (let i = 1; i < v.length; i++) {
