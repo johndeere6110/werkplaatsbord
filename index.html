@@ -293,7 +293,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 48; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 49; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -913,6 +913,23 @@ function schatting(m) {
   }
   return { nu: Math.round(m.uren + gem * dagen), perDag: gem, straks: gem, gem, seizoen: "", van: ud };
 }
+// Tikfout-controle: een nieuwe stand die meer omhoog gaat dan er in die tijd bij kan (16 uur per dag, minstens 100),
+// of een stand van meer dan 100.000. Geeft de waarschuwing terug, of "" als het kan.
+function urenRaar(m, u, t = Date.now()) {
+  if (!m || u == null) return "";
+  if (u > 100000) return `${nf(u)} uur is wel erg veel. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
+  const ref = m.uren, refT = urenDatum(m);
+  if (ref == null || u <= ref || (refT && t < refT)) return "";
+  const dagen = refT ? Math.max(1, (t - refT) / DAY) : 365;
+  if (u - ref <= Math.max(100, 16 * dagen)) return "";
+  return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}), meer dan er in die tijd bij kan. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
+}
+// Eén keer waarschuwen per ingevulde waarde: zelfde waarde nog een keer opslaan = toch bewaren
+const gewaarschuwdVoor = new WeakMap();
+function waarschuwEenKeer(err, tekst, waarde) {
+  if (!tekst || gewaarschuwdVoor.get(err) === waarde) return false;
+  gewaarschuwdVoor.set(err, waarde); err.textContent = tekst; err.hidden = false; return true;
+}
 const urenVan = m => { const d = urenDatum(m); return d ? "stand van " + fmtDate(d) : "datum onbekend"; };
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2400); }
@@ -1366,6 +1383,7 @@ function newMelding(preMach) {
       if (!st.machineId && !(st.overig && vr)) return fail("Kies een machine, of vul bij Overig in wat het is.");
       if (!tekst && !st.fotos.length) return fail("Zet er een foto of een korte omschrijving bij.");
       if (!st.prio) return fail("Kies of het dringend is of kan wachten.");
+      if (st.machineId && waarschuwEenKeer(err, urenRaar(mach(st.machineId), u), u)) return;
       if (!door) return fail("Vul je naam in.");
       if (door !== me) { me = door; store.set("wpbNaam", me); setWho(); }
       const ids = [];
@@ -1494,6 +1512,7 @@ function ohForm(mid, oid) {
       if (!d) return fail("Kies een datum.");
       if (m.urenteller && u == null && !(o && o.uren == null) && !ov.querySelector('#osrt [data-s="reparatie"][aria-pressed="true"]')) return fail("Vul de urenstand in, anders kan de volgende beurt niet berekend worden.");
       if (!door) return fail("Vul in wie het gedaan heeft.");
+      if ((!o || o.uren !== u) && waarschuwEenKeer(err, urenRaar(m, u, Math.min(vanDag(d), Date.now())), u)) return;
       if (!o && door !== me) { me = door; store.set("wpbNaam", me); setWho(); }
       const ts = Math.min(vanDag(d), Date.now());
       const srt = ov.querySelector('#osrt [aria-pressed="true"]').dataset.s;
@@ -1549,6 +1568,7 @@ function instelForm(lijst, i) {
       if (d && ivU && bu == null) return fail("Vul ook de urenstand bij die beurt in, anders kan de app niet uitrekenen hoeveel uur er nog over is.");
       if (ivU && bu != null && nu == null) return fail("Vul ook de urenstand nu in.");
       if (bu != null && nu != null && bu > nu) return fail("De urenstand bij de laatste beurt is hoger dan nu. Kijk de getallen even na.");
+      if (nu !== m.uren && waarschuwEenKeer(err, urenRaar(m, nu), nu)) return;
       const nieuw = Object.assign({}, m, { interval: { uren: ivU, maanden: ivM } });
       if (m.urenteller && nu != null && nu !== m.uren) { nieuw.uren = nu; nieuw.urenT = Date.now(); }
       if (nu !== m.uren || ivU !== (iv.uren ?? null) || ivM !== (iv.maanden ?? null)) wijzig("machine", nieuw);
@@ -1571,6 +1591,7 @@ function urenForm(mid) {
       const u = numOrNull(ov.querySelector("#uu").value), err = ov.querySelector("#err");
       if (u == null) { err.textContent = "Vul een getal in."; err.hidden = false; return; }
       if (m.uren != null && u < m.uren && !gewaarschuwd) { gewaarschuwd = true; err.textContent = `Dat is lager dan de laatst bekende stand (${nf(m.uren)}). Klopt het? Tik nog een keer op Opslaan om toch te bewaren.`; err.hidden = false; return; }
+      if (waarschuwEenKeer(err, urenRaar(m, u), u)) return;
       wijzig("machine", Object.assign({}, m, { uren: u, urenT: Date.now() })); render(); machineDetail(mid); toast("Urenstand bijgewerkt");
     };
   });
@@ -1627,6 +1648,7 @@ function machineForm(mid) {
         uren: ut.checked ? numOrNull(ov.querySelector("#mu").value) : null,
         interval: { uren: ut.checked ? numOrNull(ov.querySelector("#miu").value) : null, maanden: numOrNull(ov.querySelector("#mim").value) }
       });
+      if (m && nieuw.uren !== (m.uren ?? null) && waarschuwEenKeer(err, urenRaar(m, nieuw.uren), nieuw.uren)) return;
       if (nieuw.uren !== (m ? m.uren ?? null : null)) nieuw.urenT = nieuw.uren != null ? Date.now() : null;
       wijzig("machine", nieuw); render();
       if (m) { machineDetail(nieuw.id); toast("Opgeslagen"); } else { closeSheet(); toast("Machine toegevoegd"); }
