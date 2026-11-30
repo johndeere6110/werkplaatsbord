@@ -11,7 +11,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   sleutels niet. Foto's (1600 px, jpeg 0,8, data-URL) staan in IndexedDB: database "werkplaatsbord", store "fotos", sleutel = foto-id (f_...).
   Een storing heeft ook thumb: mini-voorbeeld (200 px) van de eerste foto, voor de lijst; alleen tonen als isBeeld().
 - Records: storing {id s_..., machineId of machineVrij, tekst, prio dringend|tijd, status open|klaar, door, fotos [id],
-  uren, t, tKlaar, klaarDoor, thumb}; machine {id, nr (machinenummer, bv. "0700"), naam, type (soort), model (merk en type), bouwjaar, chassis, info (vrije tekst), archief (ingeruild: datum of tekst; leeg = in gebruik), kenteken, cat, urenteller, uren, urenT (tijdstip van de urenstand; leeg = afleiden uit de nieuwste beurt/storing met die stand),
+  uren, t, tKlaar, klaarDoor, thumb}; machine {id, nr (machinenummer, bv. "0700"), naam, type (soort), model (merk en type), bouwjaar, chassis, info (vrije tekst), archief (ingeruild: datum of tekst; leeg = in gebruik), kenteken, cat, urenteller, km (teller in kilometers, bv. auto's: zelfde velden uren/urenT/interval.uren, alleen andere woorden en tikfoutgrenzen; isKm/eh/StandNaam), uren, urenT (tijdstip van de urenstand; leeg = afleiden uit de nieuwste beurt/storing met die stand),
   interval {uren, maanden}}; onderhoud
   {id o_... (uit Excel: ox...), machineId, t, uren, wat, door, soort (leeg = beurt, "controle", "reparatie"; reparatie telt niet
   als laatste beurt)}; keuring {id k_..., machineId, soort, tot (geldig tot), maanden, vooraf
@@ -20,7 +20,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   na de machinelijst; ingeruilde machines zonder nummer krijgen id x_.... Machines met archief staan alleen in het tabje Ingeruild (niet in Alles, zoeken, melden, aan de beurt, PDF, ochtendmelding
   wordt één keer per apparaat ingelezen (lijstInlezen, sleutel wpbLijst = LIJST_VERSIE): bestaande machines krijgen via
   kenteken/LIJST_KOPPEL/naam alleen nr, model, bouwjaar en lege kentekens; nieuwe krijgen id n<nr> met g = 1. Met groep pas
-  na een geslaagde sync. Categorieën: CATS; UREN_CATS krijgen standaard een urenteller. Standaard interval STANDAARD_IV (500 uur / 12 maanden) voor nieuwe machines met urenteller; lijst 12 vulde het eenmalig aan waar het leeg was. meta[id] = {s: soort, g:
+  na een geslaagde sync. Categorieën: CATS; UREN_CATS krijgen standaard een urenteller. Standaard interval STANDAARD_IV (500 uur / 12 maanden) voor nieuwe machines met urenteller; lijst 12 vulde het eenmalig aan waar het leeg was; lijst 13 gaf auto's zonder teller een kilometerteller. meta[id] = {s: soort, g:
   tijdstip laatste wijziging, weg: 1}. Elke wijziging gaat via wijzig(soort, obj) of verwijder(soort, id).
 - Groep: groep/apps-script.gs in een eigen Google Sheet (zie groep/HANDLEIDING.md), web-app-URL in GROEP_URL_VAST in
   index.html (zolang die leeg is staat er een veld Web-app-URL in Instellingen). Per record wint de nieuwste g;

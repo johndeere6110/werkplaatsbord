@@ -223,6 +223,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 .stat b{display:block;font-size:1.35rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat span{font-size:.78rem;color:var(--muted)}
 .stat span.oud{color:var(--old)}
+.urenin.km .punt,.urenin.km .tiende,.urenin.km .t10{display:none}
 .urenin{display:flex;align-items:center;gap:6px}
 .urenin input:first-child{flex:1;min-width:0}
 .urenin .punt{font-size:1.3rem;font-weight:600;line-height:1}
@@ -301,7 +302,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 64; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 65; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -705,7 +706,7 @@ const LIJST_KOPPEL = {
   "1417": ["Volvo mobiele kraan (oud)"], "1104": ["Doosan mobiele (Teun)", "Doosan mobiele kraan"], "1105": ["Doosan rups (Pieter)", "Doosan rupskraan"],
   "1106": ["Kobelco SK210-11 (Lucas)", "Kobelco rupskraan (groot)"], "1000": ["Volvo L60E"], "1001": ["Volvo L60F"]
 };
-const LIJST_VERSIE = 12; // 12: standaard interval 500 uur / 12 maanden voor machines met urenteller; 11: 0714 (T174A) naar het archief; 10: bouwjaar 1322 2027 -> 2026; 3: Amazone-strooiers 1321 en 1322 erbij; 4: 0715 terug; 5: gegevens 0715 aangevuld; 6: ingeruild weg, quad erbij; 7: 0715 info T214; 8: ingeruild naar het archief; 9: machines uit de Excel-schema's erbij, 0107 weg
+const LIJST_VERSIE = 13; // 13: auto's krijgen een kilometerteller; 12: standaard interval 500 uur / 12 maanden voor machines met urenteller; 11: 0714 (T174A) naar het archief; 10: bouwjaar 1322 2027 -> 2026; 3: Amazone-strooiers 1321 en 1322 erbij; 4: 0715 terug; 5: gegevens 0715 aangevuld; 6: ingeruild weg, quad erbij; 7: 0715 info T214; 8: ingeruild naar het archief; 9: machines uit de Excel-schema's erbij, 0107 weg
 // Aanvullen per machinenummer: alleen velden die nog leeg zijn (wat iemand zelf invulde blijft staan)
 const LIJST_AANVUL = { "0715": { chassis: "YK5T174D0MS043017", info: "Gechipt naar T214" } };
 // Verbeteren: [veld, oude waarde, nieuwe waarde]; alleen als er nog precies de oude waarde staat
@@ -787,6 +788,11 @@ function lijstInlezen() {
     if (!iv.maanden) bij.maanden = STANDAARD_IV.maanden;
     if (Object.keys(bij).length) { wijzig("machine", Object.assign({}, m, { interval: Object.assign({}, iv, bij) })); veranderd = true; }
   }
+  // 13: auto's (zonder teller) krijgen een kilometerteller; maanden-interval blijft zoals het was
+  if (store.get("wpbLijst", 0) < 13) for (const m of db.machines.slice()) {
+    if (catOf(m) !== "Auto's" || m.urenteller || m.km) continue;
+    wijzig("machine", Object.assign({}, m, { urenteller: true, km: true })); veranderd = true;
+  }
   store.set("wpbLijst", LIJST_VERSIE);
   if (veranderd) { bewaar(); planSync(); }
   return veranderd;
@@ -865,7 +871,14 @@ const isOld = x => x.status !== "klaar" && (Date.now() - x.t) > 14 * DAY;
 const STAT = { open: "Open", bezig: "Open", klaar: "Klaar" };
 const OHL = { late: "Te laat", soon: "Binnenkort", ok: "Op schema", none: "Geen interval", onb: "Laatste beurt?" };
 // Keuringen: {id k_..., machineId, soort, tot (geldig tot), maanden, vooraf (dagen waarschuwen), notitie, hist [{t, tot, door, opm}]}
-const KSOORTEN = ["APK", "Beurt", "Keuring", "Kraankeuring", "Hijsmiddelen", "NEN 3140", "Brandblusser", "Tachograaf"];
+const KSOORTEN = ["APK", "Beurt", "Keuring", "Kraankeuring", "Hijsmiddelen", "NEN 3140", "Brandblusser", "Verbandtrommel", "Tachograaf"];
+// Teller in uren (standaard) of in kilometers (m.km, bv. auto's). De stand staat altijd in m.uren / o.uren / x.uren;
+// alleen de woorden en de controles verschillen.
+const isKm = m => !!(m && m.km);
+const eh = m => isKm(m) ? "km" : "uur";
+const ehK = m => isKm(m) ? "km" : "u";
+const standNaam = m => isKm(m) ? "kilometerstand" : "urenstand";
+const StandNaam = m => isKm(m) ? "Kilometerstand" : "Urenstand";
 const KL = { late: "Verlopen", soon: "Verloopt binnenkort", ok: "Geldig" };
 const dagStart = ts => new Date(ts).setHours(0, 0, 0, 0);
 const isoDag = ts => { const d = new Date(ts); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
@@ -906,18 +919,18 @@ function ohStatus(m) {
   const sch = iv.uren && last.uren != null ? schatting(m) : null;
   if (iv.uren && m.uren != null && last.uren != null) {
     const nu = sch ? sch.nu : m.uren, r = Math.round((last.uren + iv.uren - nu) / (sch ? 10 : 1)) * (sch ? 10 : 1), g = sch ? "± " : "", gs = sch ? " (geschat)" : "";
-    if (r >= 0) parts.push(`nog ${g}${nf(r)} uur${gs}`); else laat.push(`${g}${nf(-r)} uur over tijd${gs}`);
-    bump(r < 0 ? "late" : r <= Math.max(50, sch ? sch.straks * 14 : 0) ? "soon" : "ok");
+    if (r >= 0) parts.push(`nog ${g}${nf(r)} ${eh(m)}${gs}`); else laat.push(`${g}${nf(-r)} ${eh(m)} over tijd${gs}`);
+    bump(r < 0 ? "late" : r <= Math.max(isKm(m) ? 1500 : 50, sch ? sch.straks * 14 : 0) ? "soon" : "ok");
   }
   if (iv.maanden) { const d = Math.round((addMonths(last.t, iv.maanden) - Date.now()) / DAY); if (d >= 0) parts.push(`over ${span(d)}`); else laat.push(`${span(-d)} te laat (${iv.maanden} maanden om)`); bump(d < 0 ? "late" : d <= 30 ? "soon" : "ok"); }
   // te laat: alleen wat te laat is; anders wat het eerst komt
-  let txt = laat.length ? laat.join(" en ") : parts.join(" of ") || "Urenstand onbekend";
+  let txt = laat.length ? laat.join(" en ") : parts.join(" of ") || StandNaam(m) + " onbekend";
   // urenstand nog dezelfde als bij de beurt (en die is al even geleden): dan zegt "nog ... uur" weinig
   const ud = urenDatum(m);
-  if (iv.uren && m.uren != null && !sch && (!ud || Date.now() - ud > 30 * DAY)) txt += ud ? ` · urenstand van ${fmtDate(ud)}` : " · urenstand, datum onbekend";
+  if (iv.uren && m.uren != null && !sch && (!ud || Date.now() - ud > 30 * DAY)) txt += ud ? ` · ${standNaam(m)} van ${fmtDate(ud)}` : ` · ${standNaam(m)}, datum onbekend`;
   return { lvl, txt };
 }
-const ivTxt = iv => [iv.uren ? `elke ${nf(iv.uren)} uur` : "", iv.maanden ? `elke ${iv.maanden} maanden` : ""].filter(Boolean).join(" of ") || "niet ingesteld";
+const ivTxt = (iv, m) => [iv.uren ? `elke ${nf(iv.uren)} ${eh(m)}` : "", iv.maanden ? `elke ${iv.maanden} maanden` : ""].filter(Boolean).join(" of ") || "niet ingesteld";
 function bumpUren(mid, u, t = Date.now()) {
   const m = mach(mid); if (!m || u == null || isNaN(u)) return;
   if (m.uren == null || u > m.uren || (u === m.uren && t > (urenDatum(m) || 0))) wijzig("machine", Object.assign({}, m, { uren: u, urenT: Math.min(t, Date.now()) }));
@@ -931,10 +944,11 @@ function urenDatum(m) {
 }
 // Onder het getal bij de machine: duidelijk dat het een momentopname is, en opvallen als hij oud of onbekend is
 function urenLabel(m) {
-  if (m.uren == null) return "<span>urenstand</span>";
+  const sn = standNaam(m);
+  if (m.uren == null) return `<span>${sn}</span>`;
   const d = urenDatum(m);
-  if (!d) return '<span class="oud">urenstand, datum onbekend<br>kan hoger zijn</span>';
-  return Date.now() - d > 30 * DAY ? `<span class="oud">urenstand op ${fmtDate(d)}<br>kan hoger zijn</span>` : `<span>urenstand op ${fmtDate(d)}</span>`;
+  if (!d) return `<span class="oud">${sn}, datum onbekend<br>kan hoger zijn</span>`;
+  return Date.now() - d > 30 * DAY ? `<span class="oud">${sn} op ${fmtDate(d)}<br>kan hoger zijn</span>` : `<span>${sn} op ${fmtDate(d)}</span>`;
 }
 // Gemiddeld gebruik uit de urenstanden van beurten, reparaties en storingen (laatste 2 jaar, na een eventuele
 // vervangen urenklok). Met een stand die ouder is dan een week: geschatte stand van nu. Jaargetijden: als de metingen
@@ -950,7 +964,7 @@ function gebruik(m, l = metingen(m)) {
   if (l.length < 2) return null;
   const eind = l[l.length - 1], begin = l.find(x => eind.t - x.t <= 730 * DAY && eind.t - x.t >= 60 * DAY) || l[0];
   const dagen = (eind.t - begin.t) / DAY, perDag = (eind.u - begin.u) / dagen;
-  return dagen >= 60 && perDag > 0 && perDag < 24 ? perDag : null;
+  return dagen >= 60 && perDag > 0 && perDag < (isKm(m) ? 2000 : 24) ? perDag : null;
 }
 // urenstand op tijdstip t, tussen twee metingen in (rechte lijn); buiten de metingen: onbekend
 function urenOp(l, t) {
@@ -974,14 +988,16 @@ function schatting(m) {
 function urenRaar(m, u, t = Date.now()) {
   if (!m || u == null) return "";
   const ref = m.uren, refT = urenDatum(m), dagen = refT ? Math.max(1, (t - refT) / DAY) : 365;
-  const kan = x => ref == null || (refT && t < refT) || (x >= ref && x - ref <= Math.min(1500, Math.max(100, 16 * dagen)));
-  // veel tellers hebben een vakje "1/10": het laatste cijfer is een tiende uur
-  const tiende = Math.round(u / 10), tip = !kan(u) && u >= 1000 && kan(tiende) ? ` Het laatste cijfer op de teller is vaak een tiende uur (vakje 1/10): bedoel je ${nf(tiende)}?` : "";
-  if (u > 100000) return `${nf(u)} uur is wel erg veel.${tip || " Eén cijfer te veel getikt?"} Klopt het toch, tik dan nog een keer op Opslaan.`;
+  // grenzen: uren 16 per dag (minstens 100, hooguit 1.500 ineens, nooit boven 100.000); km 1.500 per dag (minstens 1.000, hooguit 50.000, nooit boven 2 miljoen)
+  const km = isKm(m), E = eh(m), PD = km ? 1500 : 16, MIN = km ? 1000 : 100, MAX = km ? 50000 : 1500, TOP = km ? 2000000 : 100000;
+  const kan = x => ref == null || (refT && t < refT) || (x >= ref && x - ref <= Math.min(MAX, Math.max(MIN, PD * dagen)));
+  // veel urentellers hebben een vakje "1/10": het laatste cijfer is een tiende uur
+  const tiende = Math.round(u / 10), tip = !km && !kan(u) && u >= 1000 && kan(tiende) ? ` Het laatste cijfer op de teller is vaak een tiende uur (vakje 1/10): bedoel je ${nf(tiende)}?` : "";
+  if (u > TOP) return `${nf(u)} ${E} is wel erg veel.${tip || " Eén cijfer te veel getikt?"} Klopt het toch, tik dan nog een keer op Opslaan.`;
   if (ref == null || u <= ref || (refT && t < refT)) return "";
   if (kan(u)) return "";
-  if (tip) return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}).${tip} Klopt het toch, tik dan nog een keer op Opslaan.`;
-  return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}), ${u - ref > 1500 && u - ref <= 16 * dagen ? "meer dan 1.500 uur in één keer" : "meer dan er in die tijd bij kan"}. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
+  if (tip) return `Dat is ${nf(u - ref)} ${E} meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}).${tip} Klopt het toch, tik dan nog een keer op Opslaan.`;
+  return `Dat is ${nf(u - ref)} ${E} meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}), ${u - ref > MAX && u - ref <= PD * dagen ? `meer dan ${nf(MAX)} ${E} in één keer` : "meer dan er in die tijd bij kan"}. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
 }
 // Eén keer waarschuwen per ingevulde waarde: zelfde waarde nog een keer opslaan = toch bewaren
 const gewaarschuwdVoor = new WeakMap();
@@ -990,9 +1006,9 @@ function waarschuwEenKeer(err, tekst, waarde) {
   gewaarschuwdVoor.set(err, waarde); err.textContent = tekst; err.hidden = false; return true;
 }
 // Invulveld urenstand zoals de teller: hele uren + een vakje voor het cijfer achter de punt (1/10)
-function urenVeld(id, w, ph = "") {
-  const heel = w == null ? "" : Math.floor(w), tiende = w == null ? "" : Math.round((w - Math.floor(w)) * 10) || "";
-  return `<div class="urenin"><input id="${id}" type="text" inputmode="numeric" value="${heel}" placeholder="${esc(ph)}"><span class="punt">,</span><input id="${id}T" class="tiende" type="text" inputmode="numeric" maxlength="1" value="${tiende}" placeholder="0" aria-label="Cijfer achter de punt (vakje 1/10)"><span class="t10">1/10</span></div>`;
+function urenVeld(id, w, ph = "", km = false) { // km: zonder het vakje 1/10
+  const heel = w == null ? "" : Math.floor(w), tiende = w == null || km ? "" : Math.round((w - Math.floor(w)) * 10) || "";
+  return `<div class="urenin${km ? " km" : ""}"><input id="${id}" type="text" inputmode="numeric" value="${heel}" placeholder="${esc(ph)}"><span class="punt">,</span><input id="${id}T" class="tiende" type="text" inputmode="numeric" maxlength="1" value="${tiende}" placeholder="0" aria-label="Cijfer achter de punt (vakje 1/10)"><span class="t10">1/10</span></div>`;
 }
 function urenUit(root, id) {
   const ruw = String(root.querySelector("#" + id).value || "").trim(), tv = String((root.querySelector("#" + id + "T") || {}).value || "").trim();
@@ -1068,7 +1084,7 @@ function omschr(soort, o) {
   if (soort === "storing") return [mName(o), o.tekst, o.prio === "dringend" ? "dringend" : "als er tijd is", o.status === "klaar" ? "klaar" : "open"].join(" · ");
   if (soort === "machine") return `${o.nr ? o.nr + " " : ""}${o.naam} (${catOf(o)})`;
   if (soort === "keuring") return [mach(o.machineId)?.naam || "?", o.soort, "geldig tot " + csvDatum(o.tot)].join(" · ");
-  return [mach(o.machineId)?.naam || "?", o.wat, o.uren != null ? nf(o.uren) + " uur" : ""].filter(Boolean).join(" · ");
+  return [mach(o.machineId)?.naam || "?", o.wat, o.uren != null ? nf(o.uren) + " " + eh(mach(o.machineId)) : ""].filter(Boolean).join(" · ");
 }
 function rijVan(id) {
   const m = meta[id]; if (!m) return null;
@@ -1328,7 +1344,7 @@ function renderMachines() {
     const open = all.filter(x => x.status !== "klaar").length;
     const dit = all.filter(x => new Date(x.t).getFullYear() === yr).length;
     const s = ohStatus(m);
-    return `<button class="mtile" data-mach="${esc(m.id)}"><span class="t">${m.nr ? esc(m.nr) + " · " : ""}${esc(m.type || catOf(m))}${m.urenteller && m.uren != null ? " · " + nf(m.uren) + " u" : ""}</span><span class="nm">${esc(m.naam)}</span>${m.kenteken ? `<span class="kent">${esc(m.kenteken)}</span>` : ""}<span class="st">${open ? `<b>${open} open</b> · ` : ""}${dit}× gemeld dit jaar</span>${chips(m, s)}</button>`;
+    return `<button class="mtile" data-mach="${esc(m.id)}"><span class="t">${m.nr ? esc(m.nr) + " · " : ""}${esc(m.type || catOf(m))}${m.urenteller && m.uren != null ? " · " + nf(m.uren) + " " + ehK(m) : ""}</span><span class="nm">${esc(m.naam)}</span>${m.kenteken ? `<span class="kent">${esc(m.kenteken)}</span>` : ""}<span class="st">${open ? `<b>${open} open</b> · ` : ""}${dit}× gemeld dit jaar</span>${chips(m, s)}</button>`;
   };
   const grid = mcat === "Alles"
     ? CATS.map(c => { const l = ms.filter(m => catOf(m) === c); return l.length ? `<h2 class="section-h">${c} (${l.length})</h2><div class="mgrid">${l.map(tile).join("")}</div>` : ""; }).join("")
@@ -1442,7 +1458,7 @@ function newMelding(preMach) {
       <div class="cats" id="fcats"></div>
       <div class="mpick" id="mpick"></div>
       <input id="mvrij" type="text" placeholder="Wat is het dan?" hidden></div>
-    <div class="field" id="urenF" hidden><label for="uren">Urenstand <span>(als je 'm weet)</span></label>
+    <div class="field" id="urenF" hidden><label for="uren"><b id="urenL">Urenstand</b> <span>(als je 'm weet)</span></label>
       ${urenVeld("uren", null)}</div>
     <div class="field"><label for="tekst">Wat is er aan de hand?</label>
       <textarea id="tekst" placeholder="Kort is prima. Bijv. 'slang lekt achter links'"></textarea></div>
@@ -1456,7 +1472,7 @@ function newMelding(preMach) {
       ov.querySelector("#fotos").innerHTML = st.fotos.map((f, i) => `<div class="fprev"><img src="${f.thumb}" alt="Foto ${i + 1}"><button type="button" data-rm="${i}" aria-label="Foto ${i + 1} weghalen">×</button></div>`).join("") +
         (st.fotos.length < MAXFOTO ? `<label class="fbtn" for="cam"><span><strong>Camera</strong>foto maken</span></label><label class="fbtn" for="gal"><span><strong>Galerij</strong>foto's kiezen</span></label>` : "");
     };
-    const drawUren = () => { const m = st.machineId && mach(st.machineId); urenF.hidden = !(m && m.urenteller); if (m && m.urenteller) urenI.placeholder = m.uren != null ? `Laatst bekend: ${nf(m.uren)} (${urenVan(m)})` : "Bijv. 4650"; };
+    const drawUren = () => { const m = st.machineId && mach(st.machineId); urenF.hidden = !(m && m.urenteller); if (m) { ov.querySelector("#urenL").textContent = StandNaam(m); urenF.querySelector(".urenin").classList.toggle("km", isKm(m)); } if (m && m.urenteller) urenI.placeholder = m.uren != null ? `Laatst bekend: ${nf(m.uren)} (${urenVan(m)})` : "Bijv. 4650"; };
     const drawPick = () => {
       const s = q.value.trim().toLowerCase();
       ov.querySelector("#fcats").innerHTML = catChips(ordered, st.cat, "data-fc");
@@ -1521,7 +1537,7 @@ function detail(id) {
       <div><span>Status</span><span class="chip ${x.status === "klaar" ? "klaar" : "open"}">${STAT[x.status] || "Open"}</span></div>
       <div><span>Hoe dringend</span><span class="chip ${x.prio === "dringend" ? "dringend" : "open"}">${x.prio === "dringend" ? "Dringend" : "Als er tijd is"}</span></div>
       <div><span>Gemeld</span><span>${fmtDate(x.t)} door ${esc(x.door)}</span></div>
-      ${x.uren != null ? `<div><span>Urenstand</span><span>${nf(x.uren)} uur</span></div>` : ""}
+      ${x.uren != null ? `<div><span>${StandNaam(mach(x.machineId))}</span><span>${nf(x.uren)} ${eh(mach(x.machineId))}</span></div>` : ""}
       ${x.tKlaar ? `<div><span>Klaar</span><span>${fmtDate(x.tKlaar)}${x.klaarDoor ? " door " + esc(x.klaarDoor) : ""}</span></div>` : ""}
     </div>
     <div class="actions">${actions.join("")}</div>
@@ -1571,12 +1587,12 @@ function aanvullen(id) {
 // Gewone leden: urenstand doorgeven zonder het tabblad Machines (machine kiezen, dan het gewone urenformulier)
 function urenDoorgeven() {
   const lijst = actieveMachines().filter(m => m.urenteller).sort(opNr);
-  openSheet(`${head("Urenstand doorgeven")}
+  openSheet(`${head("Stand doorgeven")}
     <div class="field"><label for="uq">Welke machine?</label><input id="uq" type="search" placeholder="Zoek op naam, nummer of kenteken" autocomplete="off">
       <div class="mpick" id="upick"></div></div>`, ov => {
     const q = ov.querySelector("#uq"), pick = ov.querySelector("#upick");
     const teken = () => { const z = q.value.trim().toLowerCase(), l = lijst.filter(m => zoekPast(m, z));
-      pick.innerHTML = l.length ? l.map(m => `<button type="button" data-m="${esc(m.id)}">${esc(m.naam)}<small>${m.nr ? esc(m.nr) + " · " : ""}${m.uren != null ? nf(m.uren) + " uur" : "geen stand"}</small></button>`).join("") : '<p class="empty">Niks gevonden.</p>'; };
+      pick.innerHTML = l.length ? l.map(m => `<button type="button" data-m="${esc(m.id)}">${esc(m.naam)}<small>${m.nr ? esc(m.nr) + " · " : ""}${m.uren != null ? nf(m.uren) + " " + eh(m) : "geen stand"}</small></button>`).join("") : '<p class="empty">Niks gevonden.</p>'; };
     teken(); q.addEventListener("input", teken);
     pick.addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) urenForm(b.dataset.m); });
   });
@@ -1593,7 +1609,7 @@ function machineDetail(mid) {
   const s = ohStatus(m), lo = lastOh(mid), ks = keuringenVan(mid);
   const tl = [...ms.map(x => ({ t: x.t, k: "m", x })), ...db.onderhoud.filter(o => o.machineId === mid).map(o => ({ t: o.t, k: "o", x: o }))].sort((a, b) => b.t - a.t);
   const tlHTML = tl.length ? tl.map(e => e.k === "o"
-    ? `<button type="button" class="h hb" data-oh="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.wat)}</p><div class="meta"><span class="chip ${e.x.soort === "reparatie" ? "rep" : "oh"}">${OHSOORT[e.x.soort || ""]}</span>${e.x.uren != null ? `<span>${nf(e.x.uren)} uur</span>` : ""}<span>${esc(e.x.door)}</span></div></div><span class="go" aria-hidden="true">›</span></button>`
+    ? `<button type="button" class="h hb" data-oh="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.wat)}</p><div class="meta"><span class="chip ${e.x.soort === "reparatie" ? "rep" : "oh"}">${OHSOORT[e.x.soort || ""]}</span>${e.x.uren != null ? `<span>${nf(e.x.uren)} ${eh(m)}</span>` : ""}<span>${esc(e.x.door)}</span></div></div><span class="go" aria-hidden="true">›</span></button>`
     : `<button type="button" class="h hb" data-mid="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.tekst)}</p><div class="meta"><span class="chip ${e.x.status === "klaar" ? "klaar" : "open"}">${STAT[e.x.status] || "Open"}</span>${e.x.prio === "dringend" ? '<span class="chip dringend">Dringend</span>' : ""}<span>${esc(e.x.door)}${e.x.klaarDoor ? " → " + esc(e.x.klaarDoor) : ""}</span></div></div><span class="go" aria-hidden="true">›</span></button>`).join("")
     : '<p class="empty">Nog niks vastgelegd.</p>';
   openSheet(`${head(nrNaam(m))}
@@ -1601,7 +1617,7 @@ function machineDetail(mid) {
     ${m.archief ? `<p class="chip oud" style="justify-self:start">Ingeruild / niet meer in gebruik${archiefTxt(m) ? " · " + esc(archiefTxt(m)) : ""}</p>` : ""}
     ${m.info ? `<div class="kv"><div><span>Info</span><span style="white-space:pre-wrap;text-align:left">${esc(m.info)}</span></div></div>` : ""}
     <div class="stats">
-      <div class="stat"><b>${m.urenteller ? (m.uren != null ? nf(m.uren) : "?") : "–"}</b>${m.urenteller ? urenLabel(m) : "<span>geen urenteller</span>"}</div>
+      <div class="stat"><b>${m.urenteller ? (m.uren != null ? nf(m.uren) : "?") : "–"}</b>${m.urenteller ? urenLabel(m) : "<span>geen teller</span>"}</div>
       <div class="stat"><b>${open}</b><span>nu open</span></div>
       <div class="stat"><b>${dit}</b><span>gemeld dit jaar</span></div>
     </div>
@@ -1610,14 +1626,14 @@ function machineDetail(mid) {
     <div class="kv">
       <div><span>Status</span>${m.archief ? '<span class="chip none">Ingeruild</span>' : `<span class="chip ${s.lvl}">${OHL[s.lvl]}</span>`}</div>
       ${s.lvl !== "none" && !m.archief ? `<div><span>Volgende beurt</span><span>${esc(s.txt)}</span></div>` : ""}
-      ${(() => { const sch = m.archief ? null : schatting(m); return sch ? `<div><span>Uren nu (geschat)</span><span>± ${nf(Math.round(sch.nu / 10) * 10)} · draait ${sch.seizoen ? "in deze tijd" : "gemiddeld"} ± ${nf(Math.round(sch.perDag * 7))} u/week${sch.seizoen ? ` (${sch.seizoen}; gemiddeld ± ${nf(Math.round(sch.gem * 7))})` : ""}</span></div>` : ""; })()}
-      <div><span>Laatste beurt</span><span>${lo ? `${fmtDate(lo.t)}${lo.uren != null ? " · " + nf(lo.uren) + " u" : ""}` : "nog niet vastgelegd"}</span></div>
-      <div><span>Interval</span><span>${ivTxt(m.interval || {})}</span></div>
+      ${(() => { const sch = m.archief ? null : schatting(m); return sch ? `<div><span>${isKm(m) ? "Km" : "Uren"} nu (geschat)</span><span>± ${nf(Math.round(sch.nu / 10) * 10)} · ${isKm(m) ? "rijdt" : "draait"} ${sch.seizoen ? "in deze tijd" : "gemiddeld"} ± ${nf(Math.round(sch.perDag * 7))} ${ehK(m)}/week${sch.seizoen ? ` (${sch.seizoen}; gemiddeld ± ${nf(Math.round(sch.gem * 7))})` : ""}</span></div>` : ""; })()}
+      <div><span>Laatste beurt</span><span>${lo ? `${fmtDate(lo.t)}${lo.uren != null ? " · " + nf(lo.uren) + " " + ehK(m) : ""}` : "nog niet vastgelegd"}</span></div>
+      <div><span>Interval</span><span>${ivTxt(m.interval || {}, m)}</span></div>
     </div>
     <div class="actions" style="margin-top:-6px">
       ${lo ? "" : '<button class="btn" id="lbIn">Laatste beurt invullen</button>'}
       <button class="btn done" id="ohDone">Onderhoud gedaan</button>
-      ${m.urenteller ? '<button class="btn" id="urenUpd">Urenstand bijwerken</button>' : ""}
+      ${m.urenteller ? `<button class="btn" id="urenUpd">${StandNaam(m)} bijwerken</button>` : ""}
     </div>
     <span class="lbl">Keuringen</span>
     ${ks.length ? `<div class="duelist" style="margin-top:0">${ks.map(k => { const ksx = kStatus(k); return `<button class="due" data-keur="${esc(k.id)}"><span><span class="mname">${esc(k.soort)}</span><span class="sub">${ksx.lvl === "ok" ? esc(ksx.txt) : esc(ksx.txt) + " (" + fmtDate(k.tot) + ")"}</span></span><span class="chip ${ksx.lvl}">${KL[ksx.lvl]}</span></button>`; }).join("")}</div>` : '<p class="hint">Nog geen keuringen. Bijv. APK, kraankeuring of hijsmiddelen.</p>'}
@@ -1649,7 +1665,7 @@ function ohForm(mid, oid) {
     <p class="hint" style="margin-top:-8px">${nrNaam(m)}</p>
     <div class="two">
       <div class="field"><label for="od">Datum</label><input id="od" type="date" value="${o ? isoDag(o.t) : today}" max="${today}"></div>
-      ${m.urenteller ? `<div class="field"><label for="ou">Urenstand</label>${urenVeld("ou", o ? o.uren : m.uren)}</div>` : "<div></div>"}
+      ${m.urenteller ? `<div class="field"><label for="ou">${StandNaam(m)}</label>${urenVeld("ou", o ? o.uren : m.uren, "", isKm(m))}</div>` : "<div></div>"}
     </div>
     <div class="field"><span class="lbl">Soort</span>
       <div class="prio" id="osrt" style="grid-template-columns:repeat(3,1fr)">${["", "controle", "reparatie"].map(k => `<button type="button" data-s="${k}" aria-pressed="${(o ? o.soort || "" : "") === k}">${k === "" ? "Beurt" : OHSOORT[k]}</button>`).join("")}</div>
@@ -1665,7 +1681,7 @@ function ohForm(mid, oid) {
       const u = m.urenteller ? urenUit(ov, "ou") : null;
       const err = ov.querySelector("#err"); const fail = t => { err.textContent = t; err.hidden = false; };
       if (!d) return fail("Kies een datum.");
-      if (m.urenteller && u == null && !(o && o.uren == null) && !ov.querySelector('#osrt [data-s="reparatie"][aria-pressed="true"]')) return fail("Vul de urenstand in, anders kan de volgende beurt niet berekend worden.");
+      if (m.urenteller && u == null && !(o && o.uren == null) && !ov.querySelector('#osrt [data-s="reparatie"][aria-pressed="true"]')) return fail(`Vul de ${standNaam(m)} in, anders kan de volgende beurt niet berekend worden.`);
       if (!door) return fail("Vul in wie het gedaan heeft.");
       if ((!o || o.uren !== u) && waarschuwEenKeer(err, urenRaar(m, u, Math.min(vanDag(d), Date.now())), u)) return;
       if (!o && door !== me) { me = door; store.set("wpbNaam", me); setWho(); }
@@ -1689,17 +1705,17 @@ function instelForm(lijst, i) {
   const iv = m.interval || {}, lo = lastOh(mid), rest = lijst.length - i - 1, today = new Date().toISOString().slice(0, 10);
   openSheet(`${head("Onderhoud instellen")}
     <p class="hint" style="margin-top:-8px"><b>${nrNaam(m)}</b>${lijst.length > 1 ? ` · ${i + 1} van ${lijst.length}` : ""}</p>
-    ${m.urenteller ? `<div class="field"><label for="iNu">Urenstand nu</label>${urenVeld("iNu", m.uren, "Wat staat er op de teller?")}</div>` : ""}
+    ${m.urenteller ? `<div class="field"><label for="iNu">${StandNaam(m)} nu</label>${urenVeld("iNu", m.uren, "Wat staat er op de teller?", isKm(m))}</div>` : ""}
     <span class="lbl">Laatste beurt</span>
-    ${lo ? `<p class="hint">Staat er al: ${fmtDate(lo.t)}${lo.uren != null ? " bij " + nf(lo.uren) + " uur" : ""}. Een nieuwe beurt vul je in met Onderhoud gedaan.</p>` : `
+    ${lo ? `<p class="hint">Staat er al: ${fmtDate(lo.t)}${lo.uren != null ? " bij " + nf(lo.uren) + " " + eh(m) : ""}. Een nieuwe beurt vul je in met Onderhoud gedaan.</p>` : `
     <div class="two">
       <div class="field"><label for="iD">Datum <span>(ongeveer is goed)</span></label><input id="iD" type="date" max="${today}"></div>
-      ${m.urenteller ? `<div class="field"><label for="iBu">Urenstand toen</label>${urenVeld("iBu", null, "Bijv. 4200")}</div>` : "<div></div>"}
+      ${m.urenteller ? `<div class="field"><label for="iBu">${StandNaam(m)} toen</label>${urenVeld("iBu", null, isKm(m) ? "Bijv. 142000" : "Bijv. 4200", isKm(m))}</div>` : "<div></div>"}
     </div>
     <div class="field"><label for="iW">Wat is er gedaan? <span>(optioneel)</span></label><input id="iW" type="text" placeholder="Bijv. 500-urenbeurt"></div>`}
     <span class="lbl">Interval <span>(wat het eerst komt, leeg laten mag)</span></span>
     <div class="two">
-      ${m.urenteller ? `<div class="field"><label for="iU">Elke … uur</label><input id="iU" type="text" inputmode="numeric" value="${iv.uren ?? ""}" placeholder="Bijv. 500"></div>` : ""}
+      ${m.urenteller ? `<div class="field"><label for="iU">Elke … ${eh(m)}</label><input id="iU" type="text" inputmode="numeric" value="${iv.uren ?? ""}" placeholder="${isKm(m) ? "Bijv. 30000" : "Bijv. 500"}"></div>` : ""}
       <div class="field"><label for="iM">Elke … maanden</label><input id="iM" type="text" inputmode="numeric" value="${iv.maanden ?? ""}" placeholder="Bijv. 12"></div>
     </div>
     <p class="err" id="err" hidden></p>
@@ -1720,9 +1736,9 @@ function instelForm(lijst, i) {
       const nu = m.urenteller ? urenUit(ov, "iNu") : null, ivU = m.urenteller ? numOrNull(val("#iU")) : null, ivM = numOrNull(val("#iM"));
       const d = val("#iD"), bu = m.urenteller ? urenUit(ov, "iBu") : null;
       if (bu != null && !d) return fail("Vul ook de datum van die beurt in (ongeveer is goed).");
-      if (d && ivU && bu == null) return fail("Vul ook de urenstand bij die beurt in, anders kan de app niet uitrekenen hoeveel uur er nog over is.");
-      if (ivU && bu != null && nu == null) return fail("Vul ook de urenstand nu in.");
-      if (bu != null && nu != null && bu > nu) return fail("De urenstand bij de laatste beurt is hoger dan nu. Kijk de getallen even na.");
+      if (d && ivU && bu == null) return fail(`Vul ook de ${standNaam(m)} bij die beurt in, anders kan de app niet uitrekenen hoeveel ${eh(m)} er nog over is.`);
+      if (ivU && bu != null && nu == null) return fail(`Vul ook de ${standNaam(m)} nu in.`);
+      if (bu != null && nu != null && bu > nu) return fail(`De ${standNaam(m)} bij de laatste beurt is hoger dan nu. Kijk de getallen even na.`);
       if (nu !== m.uren && waarschuwEenKeer(err, urenRaar(m, nu), nu)) return;
       const nieuw = Object.assign({}, m, { interval: { uren: ivU, maanden: ivM } });
       if (m.urenteller && nu != null && nu !== m.uren) { nieuw.uren = nu; nieuw.urenT = Date.now(); }
@@ -1736,9 +1752,9 @@ function instelForm(lijst, i) {
 
 function urenForm(mid) {
   const m = mach(mid);
-  openSheet(`${head("Urenstand")}
-    <p class="hint" style="margin-top:-8px">${esc(m.naam)}${m.uren != null ? " · laatst bekend " + nf(m.uren) + " uur (" + urenVan(m) + ")" : ""}</p>
-    <div class="field"><label for="uu">Huidige urenstand</label>${urenVeld("uu", m.uren)}</div>
+  openSheet(`${head(StandNaam(m))}
+    <p class="hint" style="margin-top:-8px">${esc(m.naam)}${m.uren != null ? " · laatst bekend " + nf(m.uren) + " " + eh(m) + " (" + urenVan(m) + ")" : ""}</p>
+    <div class="field"><label for="uu">Huidige ${standNaam(m)}</label>${urenVeld("uu", m.uren, "", isKm(m))}</div>
     <p class="err" id="err" hidden></p>
     <button class="btn primary groot" id="uOk">Opslaan</button>`, ov => {
     let gewaarschuwd = false;
@@ -1747,7 +1763,7 @@ function urenForm(mid) {
       if (u == null) { err.textContent = "Vul een getal in."; err.hidden = false; return; }
       if (m.uren != null && u < m.uren && !gewaarschuwd) { gewaarschuwd = true; err.textContent = `Dat is lager dan de laatst bekende stand (${nf(m.uren)}). Klopt het? Tik nog een keer op Opslaan om toch te bewaren.`; err.hidden = false; return; }
       if (waarschuwEenKeer(err, urenRaar(m, u), u)) return;
-      wijzig("machine", Object.assign({}, m, { uren: u, urenT: Date.now() })); render(); isMonteur() ? machineDetail(mid) : closeSheet(); toast("Urenstand bijgewerkt");
+      wijzig("machine", Object.assign({}, m, { uren: u, urenT: Date.now() })); render(); isMonteur() ? machineDetail(mid) : closeSheet(); toast(StandNaam(m) + " bijgewerkt");
     };
   });
 }
@@ -1756,8 +1772,9 @@ function urenForm(mid) {
 function machineForm(mid) {
   const m = mid ? mach(mid) : null;
   let cat = m ? catOf(m) : (mcat !== "Alles" ? mcat : null);
-  const ut0 = m ? !!m.urenteller : UREN_CATS.includes(cat);
-  const iv = m ? m.interval || {} : ut0 ? STANDAARD_IV : {}; // nieuw met urenteller: standaard ingevuld, aan te passen
+  const telStd = c => c === "Auto's" ? "km" : UREN_CATS.includes(c) ? "uren" : "";
+  const tel0 = m ? (m.urenteller ? (m.km ? "km" : "uren") : "") : telStd(cat);
+  const iv = m ? m.interval || {} : tel0 === "uren" ? STANDAARD_IV : tel0 === "km" ? { uren: null, maanden: 12 } : {}; // nieuw: standaard ingevuld, aan te passen
   openSheet(`${head(m ? "Machine bewerken" : "Machine toevoegen")}
     <div class="field"><label for="mn">Naam</label><input id="mn" type="text" value="${esc(m ? m.naam : "")}" placeholder="Bijv. Valtra T175"></div>
     <div class="two">
@@ -1772,11 +1789,11 @@ function machineForm(mid) {
       <div class="field"><label for="mt">Soort <span>(optioneel)</span></label><input id="mt" type="text" value="${esc(m ? m.type || "" : "")}" placeholder="Bijv. rupskraan, kipper"></div>
       <div class="field"><label for="mk">Kenteken <span>(optioneel)</span></label><input id="mk" type="text" value="${esc(m ? m.kenteken || "" : "")}" placeholder="Bijv. WF-123-K" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
     </div>
-    <label class="check"><input id="mut" type="checkbox" ${ut0 ? "checked" : ""}> Heeft een urenteller</label>
+    <div class="field"><label for="mut">Teller</label><select id="mut" class="kies">${[["", "Geen teller"], ["uren", "Urenteller"], ["km", "Kilometerteller"]].map(([v, t]) => `<option value="${v}" ${tel0 === v ? "selected" : ""}>${t}</option>`).join("")}</select></div>
     ${m ? `<label class="check"><input id="march" type="checkbox" ${m.archief ? "checked" : ""}> Ingeruild / niet meer in gebruik <span class="hint">(dan alleen nog in het tabje Ingeruild, met geschiedenis)</span></label>` : ""}
     <div class="two">
-      <div class="field" id="muF"><label for="mu">Urenstand nu</label>${urenVeld("mu", m ? m.uren : null, "Optioneel")}</div>
-      <div class="field" id="miuF"><label for="miu">Beurt elke … uur</label><input id="miu" type="text" inputmode="numeric" value="${iv.uren ?? ""}" placeholder="Bijv. 500"></div>
+      <div class="field" id="muF"><label for="mu" id="muL">Urenstand nu</label>${urenVeld("mu", m ? m.uren : null, "Optioneel", tel0 === "km")}</div>
+      <div class="field" id="miuF"><label for="miu" id="miuL">Beurt elke … uur</label><input id="miu" type="text" inputmode="numeric" value="${iv.uren ?? ""}" placeholder="Bijv. 500"></div>
     </div>
     <div class="field"><label for="mim">Beurt elke … maanden</label><input id="mim" type="text" inputmode="numeric" value="${iv.maanden ?? ""}" placeholder="Bijv. 12"></div>
     <p class="hint">Bij een interval in uren én maanden telt wat het eerst komt.</p>
@@ -1784,12 +1801,19 @@ function machineForm(mid) {
     <button class="btn primary groot" id="mOk">${m ? "Opslaan" : "Toevoegen"}</button>
     ${m ? '<button class="btn warn" id="delMach">Machine verwijderen</button>' : ""}`, ov => {
     const ut = ov.querySelector("#mut");
-    const toonUren = () => { ov.querySelector("#muF").hidden = ov.querySelector("#miuF").hidden = !ut.checked; };
+    const toonUren = () => {
+      const v = ut.value, km = v === "km";
+      ov.querySelector("#muF").hidden = ov.querySelector("#miuF").hidden = !v;
+      ov.querySelector("#muL").textContent = km ? "Kilometerstand nu" : "Urenstand nu";
+      ov.querySelector("#miuL").textContent = km ? "Beurt elke … km" : "Beurt elke … uur";
+      ov.querySelector("#miu").placeholder = km ? "Bijv. 30000" : "Bijv. 500";
+      ov.querySelector("#muF .urenin").classList.toggle("km", km);
+    };
     toonUren(); ut.addEventListener("change", toonUren);
     ov.querySelector("#mcat").addEventListener("click", e => {
       const b = e.target.closest("[data-c]"); if (!b) return; cat = b.dataset.c;
       ov.querySelectorAll("#mcat button").forEach(o => o.setAttribute("aria-pressed", o === b));
-      if (!m) { ut.checked = UREN_CATS.includes(cat); toonUren(); }
+      if (!m) { ut.value = telStd(cat); toonUren(); }
     });
     ov.querySelector("#mOk").onclick = () => {
       const n = ov.querySelector("#mn").value.trim(), t = ov.querySelector("#mt").value.trim(), err = ov.querySelector("#err");
@@ -1799,9 +1823,9 @@ function machineForm(mid) {
       if (nr && db.machines.some(x => x.id !== mid && x.nr === nr)) { err.textContent = "Dat machinenummer is al in gebruik."; err.hidden = false; return; }
       if (db.machines.some(x => x.id !== mid && x.naam.toLowerCase() === n.toLowerCase() && (x.nr || "") === nr)) { err.textContent = "Er is al een machine met die naam" + (nr ? " en dat nummer" : "") + ". Geef hem een machinenummer of een andere naam."; err.hidden = false; return; }
       const nieuw = Object.assign({}, m || { id: nieuwId("m_") }, {
-        naam: n, type: t, nr, bouwjaar: ov.querySelector("#mbj").value.trim(), model: ov.querySelector("#mmt").value.trim(), chassis: ov.querySelector("#mch").value.toUpperCase().replace(/\s+/g, ""), info: ov.querySelector("#minf").value.trim(), kenteken: ov.querySelector("#mk").value.trim().toUpperCase().replace(/\s+/g, "-"), cat, urenteller: ut.checked, archief: ov.querySelector("#march") && ov.querySelector("#march").checked ? (m.archief || isoDag(Date.now())) : "",
-        uren: ut.checked ? urenUit(ov, "mu") : null,
-        interval: { uren: ut.checked ? numOrNull(ov.querySelector("#miu").value) : null, maanden: numOrNull(ov.querySelector("#mim").value) }
+        naam: n, type: t, nr, bouwjaar: ov.querySelector("#mbj").value.trim(), model: ov.querySelector("#mmt").value.trim(), chassis: ov.querySelector("#mch").value.toUpperCase().replace(/\s+/g, ""), info: ov.querySelector("#minf").value.trim(), kenteken: ov.querySelector("#mk").value.trim().toUpperCase().replace(/\s+/g, "-"), cat, urenteller: !!ut.value, km: ut.value === "km", archief: ov.querySelector("#march") && ov.querySelector("#march").checked ? (m.archief || isoDag(Date.now())) : "",
+        uren: ut.value ? (ut.value === "km" ? Math.round(urenUit(ov, "mu") ?? NaN) || null : urenUit(ov, "mu")) : null,
+        interval: { uren: ut.value ? numOrNull(ov.querySelector("#miu").value) : null, maanden: numOrNull(ov.querySelector("#mim").value) }
       });
       if (m && nieuw.uren !== (m.uren ?? null) && waarschuwEenKeer(err, urenRaar(m, nieuw.uren), nieuw.uren)) return;
       if (nieuw.uren !== (m ? m.uren ?? null : null)) nieuw.urenT = nieuw.uren != null ? Date.now() : null;
@@ -2066,11 +2090,11 @@ function prMachine(m, nu) {
       return `<tr><td>${esc(k.soort)}</td><td class="nw">${csvDatum(k.tot)}</td><td class="nw">${x.lvl === "ok" ? "Geldig" : "<b>" + KL[x.lvl] + "</b>"}</td><td class="nw">${k.maanden ? "elke " + k.maanden + " mnd" : ""}</td><td>${esc(k.notitie || "")}</td></tr>`; }).join("")}</tbody></table>
       ${ksH.length ? `<table style="margin-top:6pt"><thead><tr><th>Gekeurd op</th><th>Keuring</th><th>Geldig tot</th><th>Door</th><th>Opmerking</th></tr></thead><tbody>${ksH.map(({ k, h }) => `<tr><td class="nw">${csvDatum(h.t)}</td><td>${esc(k.soort)}</td><td class="nw">${csvDatum(h.tot)}</td><td>${esc(h.door)}</td><td>${esc(h.opm || "")}${(h.bestanden || []).length ? ` <span class="pr-k">(rapport: ${h.bestanden.map(b => esc(b.naam)).join(", ")})</span>` : ""}</td></tr>`).join("")}</tbody></table>` : ""}`
     : "";
-  const ohT = oh.length ? `<table><thead><tr><th>Datum</th>${m.urenteller ? '<th class="r">Uren</th>' : ""}<th>Soort</th><th>Wat is er gedaan</th><th>Door</th></tr></thead><tbody>${oh.map(o =>
+  const ohT = oh.length ? `<table><thead><tr><th>Datum</th>${m.urenteller ? `<th class="r">${isKm(m) ? "Km" : "Uren"}</th>` : ""}<th>Soort</th><th>Wat is er gedaan</th><th>Door</th></tr></thead><tbody>${oh.map(o =>
     `<tr><td class="nw">${csvDatum(o.t)}</td>${m.urenteller ? `<td class="r">${o.uren != null ? nf(o.uren) : ""}</td>` : ""}<td class="nw">${OHSOORT[o.soort || ""]}</td><td>${esc(o.wat)}</td><td>${esc(o.door)}</td></tr>`).join("")}</tbody></table>` : '<p class="pr-leeg">Nog geen onderhoud vastgelegd.</p>';
   const stT = st.length ? `<table><thead><tr><th>Gemeld</th><th>Storing</th><th>Door</th><th>Status</th><th>Opgelost</th></tr></thead><tbody>${st.map(x => {
     const k = x.status === "klaar";
-    return `<tr><td class="nw">${csvDatum(x.t)}${x.uren != null ? "<br>" + nf(x.uren) + " u" : ""}</td><td>${esc(x.tekst)}${x.prio === "dringend" && !k ? " <b>(dringend)</b>" : ""}</td><td>${esc(x.door)}</td><td class="nw">${k ? "Opgelost" : "<b>Nog open</b>"}</td><td class="nw">${k ? (x.tKlaar ? csvDatum(x.tKlaar) : "") + (x.klaarDoor ? "<br>" + esc(x.klaarDoor) : "") : ""}</td></tr>`;
+    return `<tr><td class="nw">${csvDatum(x.t)}${x.uren != null ? "<br>" + nf(x.uren) + " " + ehK(m) : ""}</td><td>${esc(x.tekst)}${x.prio === "dringend" && !k ? " <b>(dringend)</b>" : ""}</td><td>${esc(x.door)}</td><td class="nw">${k ? "Opgelost" : "<b>Nog open</b>"}</td><td class="nw">${k ? (x.tKlaar ? csvDatum(x.tKlaar) : "") + (x.klaarDoor ? "<br>" + esc(x.klaarDoor) : "") : ""}</td></tr>`;
   }).join("")}</tbody></table>` : '<p class="pr-leeg">Geen storingen gemeld.</p>';
   return `<section class="pr-pag"><h1>${m.nr ? esc(m.nr) + " · " : ""}${esc(m.naam)}</h1><p class="pr-sub">${esc([m.type, catOf(m), m.model].filter(Boolean).join(" · "))}</p>
     <dl class="pr-kv">
@@ -2078,9 +2102,9 @@ function prMachine(m, nu) {
       ${m.bouwjaar ? `<dt>Bouwjaar</dt><dd>${esc(m.bouwjaar)}</dd>` : ""}
       ${m.chassis ? `<dt>Chassisnummer</dt><dd>${esc(m.chassis)}</dd>` : ""}
       ${m.info ? `<dt>Info</dt><dd style="white-space:pre-wrap">${esc(m.info)}</dd>` : ""}
-      ${m.urenteller ? `<dt>Urenstand</dt><dd>${m.uren != null ? nf(m.uren) + " uur (" + urenVan(m) + ")" : "onbekend"}</dd>` : ""}
-      <dt>Interval</dt><dd>${esc(ivTxt(m.interval || {}))}</dd>
-      <dt>Laatste beurt</dt><dd>${lo ? csvDatum(lo.t) + (lo.uren != null ? " bij " + nf(lo.uren) + " uur" : "") : "nog niet vastgelegd"}</dd>
+      ${m.urenteller ? `<dt>${StandNaam(m)}</dt><dd>${m.uren != null ? nf(m.uren) + " " + eh(m) + " (" + urenVan(m) + ")" : "onbekend"}</dd>` : ""}
+      <dt>Interval</dt><dd>${esc(ivTxt(m.interval || {}, m))}</dd>
+      <dt>Laatste beurt</dt><dd>${lo ? csvDatum(lo.t) + (lo.uren != null ? " bij " + nf(lo.uren) + " " + eh(m) : "") : "nog niet vastgelegd"}</dd>
       <dt>Volgende beurt</dt><dd>${OHL[s.lvl]}${s.lvl !== "none" && s.lvl !== "onb" ? " · " + esc(s.txt) : ""}</dd>
       <dt>Storingen</dt><dd>${st.length} gemeld, ${open} nog open</dd>
     </dl>
