@@ -496,8 +496,9 @@ function dagelijks() {
       const s = x[1]; let lvl = 2; const delen = [];
       if (iv.uren && m.uren != null && l.uren != null) {
         const rest = s ? Math.round((l.uren + iv.uren - s.nu) / 10) * 10 : Math.round(l.uren + iv.uren - m.uren), g = s ? '± ' : '', gs = s ? ' (geschat)' : '';
-        delen.push(rest >= 0 ? 'nog ' + g + rest + ' uur' + gs : g + (-rest) + ' uur over tijd' + gs);
-        lvl = Math.min(lvl, rest < 0 ? 0 : rest <= Math.max(50, s ? s.perDag * 14 : 0) ? 1 : 2);
+        const eh = m.km ? ' km' : ' uur';
+        delen.push(rest >= 0 ? 'nog ' + g + rest + eh + gs : g + (-rest) + eh + ' over tijd' + gs);
+        lvl = Math.min(lvl, rest < 0 ? 0 : rest <= Math.max(m.km ? 1500 : 50, s ? s.perDag * 14 : 0) ? 1 : 2);
       }
       if (iv.maanden) {
         const dt = new Date(l.t); dt.setMonth(dt.getMonth() + Number(iv.maanden));
@@ -538,7 +539,7 @@ function schatting_(m, metingen) {
   const eind = l[l.length - 1];
   const begin = l.filter(function (x) { return eind.t - x.t <= 730 * DAG && eind.t - x.t >= 60 * DAG; })[0] || l[0];
   const dg = (eind.t - begin.t) / DAG, gem = (eind.u - begin.u) / dg;
-  if (!(dg >= 60 && gem > 0 && gem < 24)) return null;
+  if (!(dg >= 60 && gem > 0 && gem < (m.km ? 2000 : 24))) return null; // km: auto's
   // jaargetijden: de uren uit dezelfde periode vorig jaar (of twee jaar terug), als de metingen dat dekken
   const op = function (t) {
     for (let i = 1; i < l.length; i++) if (l[i - 1].t <= t && t <= l[i].t) return l[i].t === l[i - 1].t ? l[i].u : l[i - 1].u + (l[i].u - l[i - 1].u) * (t - l[i - 1].t) / (l[i].t - l[i - 1].t);
