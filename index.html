@@ -161,6 +161,9 @@ h1 img{width:28px;height:28px;border-radius:7px}
 .fab{border:0;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:1rem;border-radius:999px;padding:11px 22px;min-height:48px}
 
 /* sheet */
+#tabBezet{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px;text-align:center}
+#tabBezet>div{max-width:360px;display:grid;gap:14px}
+#tabBezet b{font-size:1.4rem}
 .overlay{position:fixed;inset:0;z-index:40;background:rgba(10,14,12,.4);display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--bg);width:100%;max-width:560px;max-height:92%;overflow:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px}
 .sheet-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -298,7 +301,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 58; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 59; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -360,7 +363,28 @@ if (!opgeslagen) {
 const db = { machines: opgeslagen.machines || [], meldingen: opgeslagen.meldingen || [], onderhoud: opgeslagen.onderhoud || [], keuringen: opgeslagen.keuringen || [] };
 const meta = opgeslagen.meta || {};
 const dirty = new Set(opgeslagen.dirty || []);
+// Maar één werkplaatsbord tegelijk open per apparaat/browser: tabbladen delen dezelfde opslag en zouden elkaars
+// wijzigingen overschrijven. Een tweede tabblad vraagt "Hier verder?"; het andere tabblad gaat dan stil (geen opslaan/sync).
+let tabActief = true;
+const tabId = Math.random().toString(36).slice(2), tabKanaal = "BroadcastChannel" in window ? new BroadcastChannel("wpb-tab") : null;
+function tabScherm(tekst) {
+  tabActief = false;
+  let el = document.getElementById("tabBezet");
+  if (!el) { el = document.createElement("div"); el.id = "tabBezet"; document.body.appendChild(el); }
+  el.innerHTML = `<div><b>Werkplaatsbord</b><p>${tekst}</p><button class="btn primary groot" type="button">Hier verder</button></div>`;
+  el.querySelector("button").onclick = () => { if (tabKanaal) tabKanaal.postMessage({ t: "overnemen", van: tabId }); location.reload(); };
+}
+if (tabKanaal) {
+  tabKanaal.onmessage = e => {
+    const m = e.data || {}; if (m.van === tabId) return;
+    if (m.t === "hallo" && tabActief) tabKanaal.postMessage({ t: "bezet", van: tabId });
+    else if (m.t === "bezet" && tabActief) tabScherm("Is al open in een ander tabblad of venster. Daar verder, of hier?");
+    else if (m.t === "overnemen") tabScherm("Is in een ander tabblad of venster geopend. Hier weer verder?");
+  };
+  tabKanaal.postMessage({ t: "hallo", van: tabId });
+}
 function bewaar() {
+  if (!tabActief) return; // stilgezet tabblad: niks overschrijven
   if (!store.set("wpbData", { machines: db.machines, meldingen: db.meldingen, onderhoud: db.onderhoud, keuringen: db.keuringen, meta, dirty: [...dirty] }))
     toast("Opslaan op deze telefoon lukte niet (geheugen vol?)");
 }
@@ -773,8 +797,9 @@ function rijVan(id) {
   const o = db[LIJST[m.s]].find(x => x.id === id); if (!o) return null;
   return { id, soort: m.s, gewijzigd: m.g, van: me, omschrijving: omschr(m.s, o), data: o };
 }
-function planSync(ms) { if (!groepAan()) { statusTekst(); return; } clearTimeout(sync.timer); sync.timer = setTimeout(syncNu, ms == null ? 2500 : ms); statusTekst(); }
+function planSync(ms) { if (!tabActief) return; if (!groepAan()) { statusTekst(); return; } clearTimeout(sync.timer); sync.timer = setTimeout(syncNu, ms == null ? 2500 : ms); statusTekst(); }
 async function syncNu() {
+  if (!tabActief) return;
   if (!groepAan() || sync.bezig) return;
   sync.bezig = true; statusTekst();
   let nogEens = false;
@@ -1904,7 +1929,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catc
 // Nieuwe versie? Dan zelf herladen (ook als de app dagen open staat, bv. op de pc). Het versienummer staat in sw.js
 // (CACHE = werkplaatsbord-v<VERSIE>). Niet midden in het invullen; niet steeds opnieuw als de server nog even de oude geeft.
 async function versieCheck() {
-  if (!navigator.onLine) return;
+  if (!navigator.onLine || !tabActief) return;
   try {
     const tekst = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
     const nieuw = Number((tekst.match(/werkplaatsbord-v(\d+)/) || [])[1]);
