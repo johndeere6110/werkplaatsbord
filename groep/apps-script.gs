@@ -37,6 +37,41 @@ function codeOk_(c) {
   const g = PropertiesService.getScriptProperties().getProperty('GROEPSCODE');
   return !!g && String(c || '').trim() === g.trim();
 }
+// Monteurs: scripteigenschap MONTEURSCODE. Leeg = iedereen monteur (zoals vroeger). Gewone leden mogen alleen storingen
+// melden en aanvullen, hun eigen storing afvinken (en het eerste uur aanpassen/weghalen) en een urenstand doorgeven.
+function monteurOk_(c) {
+  const m = PropertiesService.getScriptProperties().getProperty('MONTEURSCODE');
+  return !m || String(c || '').trim() === m.trim();
+}
+function rollenAan_() { return !!PropertiesService.getScriptProperties().getProperty('MONTEURSCODE'); }
+function magLid_(r, oud) {
+  const soort = String(r.soort), d = r.data || {};
+  const oudWeg = oud ? !!String(oud[6]).trim() : false;
+  let o = null; if (oud && !oudWeg) { try { o = JSON.parse(String(oud[7])); } catch (x) { o = null; } }
+  const gelijk = function (a, b) { return JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b); };
+  const sleutels = function () { const k = {}; Object.keys(o).concat(Object.keys(d)).forEach(function (x) { k[x] = 1; }); return Object.keys(k); };
+  if (soort === 'storing') {
+    if (!oud) return !r.weg;                                    // nieuwe melding
+    if (!o) return false;                                       // weggehaald: niet terugzetten
+    const van = String(r.van || '').trim().toLowerCase();
+    const eigen = !!van && String(o.door || '').trim().toLowerCase() === van;
+    if (eigen && Number(o.t) > Date.now() - 3600000) return true; // eigen melding, eerste uur: alles
+    if (r.weg) return false;
+    return sleutels().every(function (k) {
+      if (gelijk(o[k], d[k]) || k === 'terug') return true;
+      if (k === 'tekst') return String(d.tekst || '').indexOf(String(o.tekst || '')) === 0;   // alleen erachter
+      if (k === 'fotos') return Array.isArray(d.fotos) && (o.fotos || []).every(function (f) { return d.fotos.indexOf(f) >= 0; });
+      if (k === 'thumb') return !o.thumb;
+      if (k === 'status' || k === 'tKlaar' || k === 'klaarDoor') return eigen;                  // eigen storing afvinken
+      return false;
+    });
+  }
+  if (soort === 'machine') {
+    if (!o || r.weg) return false;
+    return sleutels().every(function (k) { return k === 'uren' || k === 'urenT' || k === 'terug' || gelijk(o[k], d[k]); });
+  }
+  return false;                                                 // onderhoud, keuringen: alleen monteurs
+}
 function antwoord_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -55,7 +90,7 @@ function doGet(e) {
     const weg = !!String(r[6]).trim();
     rijen.push({ id: String(r[0]), soort: String(r[1]), van: String(r[3]), gewijzigd: Number(r[4]) || 0, weg: weg, data: weg ? '' : String(r[7]) });
   }
-  const uit = { ok: true, rijen: rijen, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: Date.now() };
+  const uit = { ok: true, rijen: rijen, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: Date.now(), rollen: rollenAan_(), monteur: monteurOk_(p.monteur) };
   if (p.apparaat) uit.aangemeld = !!telefoon_(String(p.apparaat)); // telefoon staat (nog) in blad "telefoons"
   return antwoord_(uit);
 }
@@ -65,6 +100,7 @@ function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (x) { return antwoord_({ ok: false, fout: 'json' }); }
   if (!codeOk_(b && b.code)) return antwoord_({ ok: false, fout: 'code' });
+  const geweigerd = [];
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -73,7 +109,7 @@ function doPost(e) {
     if (b.abonnement) return antwoord_(abonneer_(String(b.apparaat || ''), b.abonnement));
     if (b.afmelden) return antwoord_(afmelden_(String(b.apparaat || '')));
     if (b.testmelding) return antwoord_(testmelding_(String(b.apparaat || '')));
-    const dringend = [];
+    const dringend = [], isMonteur = monteurOk_(b.monteur);
     const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), waar = {};
     for (let i = 1; i < v.length; i++) if (v[i][0]) waar[String(v[i][0])] = i + 1;
     // Bestaande regels meteen bijwerken; nieuwe regels verzamelen en in één keer onderaan zetten (veel sneller dan appendRow)
@@ -91,6 +127,7 @@ function doPost(e) {
       const oudWeg = oud ? String(oud[6]).trim() : '';
       const g = Number(r.gewijzigd) || Date.now();
       if (oud && g < oudG) return;                        // er staat al iets nieuwers
+      if (!isMonteur && !magLid_(r, oud)) { geweigerd.push(id); return; } // mag een gewoon lid niet
       const d = r.data || {};
       if (!oud && !r.weg && r.soort === 'storing' && d.prio === 'dringend' && d.status !== 'klaar' && Number(d.t) > Date.now() - DAG) dringend.push(d);
       if (oudWeg && oudWeg !== 'verwijderd') return;      // door jou weggehaald in de sheet: blijft weg
@@ -106,7 +143,7 @@ function doPost(e) {
     overzicht_();
     if (dringend.length) { try { meldDringend_(dringend, String(b.apparaat || ''), v); } catch (x) { /* melding mag het bijwerken nooit tegenhouden */ } }
   } finally { lock.releaseLock(); }
-  return antwoord_({ ok: true });
+  return antwoord_({ ok: true, geweigerd: geweigerd });
 }
 
 // ---------- Foto's (Drive) ----------

@@ -91,6 +91,12 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
 - **Herstel 30-11 (2):** functie **overschrevenTerugzetten** één keer uitvoeren. Zet de urenstanden, namen en
   instellingen terug die een nieuwe telefoon om 10:40 overschreef (vergeleken met de versie van 29-11), alleen waar nog
   precies de overschreven waarde staat. Haalt 0217, 0401 (op 27-11 bewust weggehaald) en de dubbele 0703 weer weg.
+- **Monteurs en gewone leden:** voeg bij de scripteigenschappen `MONTEURSCODE` toe (zelf een code bedenken, anders dan de
+  groepscode). Wie die code invult in de app (Instellingen → Monteurscode) is monteur en kan alles. De rest is gewoon lid:
+  storingen melden en bekijken, iets aanvullen bij een storing, een eigen storing afvinken (en het eerste uur nog
+  aanpassen of weghalen) en urenstanden doorgeven (knop **Uren** onderin). Geen tabblad Machines. Het script controleert
+  dit ook. Iemand geen monteur meer? Verander de code en geef de nieuwe alleen aan de monteurs. Geen `MONTEURSCODE` =
+  iedereen mag alles (zoals vroeger).
 - **Keuringsrapporten** (PDF of foto, vanaf app-versie 23) komen in dezelfde Drive-map als de foto's, als <id>.pdf; in de
   beschrijving van het bestand staat de machine, de keuring en de datum. Met een ouder script blijven ze op de telefoon
   tot het script is bijgewerkt. **fotosOpruimen** laat rapporten staan.
