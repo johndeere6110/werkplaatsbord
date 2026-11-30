@@ -220,6 +220,11 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 .stat b{display:block;font-size:1.35rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
 .stat span{font-size:.78rem;color:var(--muted)}
 .stat span.oud{color:var(--old)}
+.urenin{display:flex;align-items:center;gap:6px}
+.urenin input:first-child{flex:1;min-width:0}
+.urenin .punt{font-size:1.3rem;font-weight:600;line-height:1}
+.urenin .tiende{width:3em;flex:none;text-align:center;border-width:2px}
+.urenin .t10{font-size:.72rem;color:var(--muted);line-height:1;white-space:nowrap}
 .copybox{font-size:.84rem;word-break:break-all;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;user-select:all;-webkit-user-select:all}
 .sheet.slepen{outline:3px dashed var(--busy);outline-offset:-8px;background:var(--busy-soft)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--accent);color:var(--on-accent);padding:9px 16px;border-radius:999px;font-weight:500;font-size:.92rem;max-width:calc(100% - 32px);text-align:center}
@@ -293,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 50; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 51; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -933,6 +938,21 @@ function waarschuwEenKeer(err, tekst, waarde) {
   if (!tekst || gewaarschuwdVoor.get(err) === waarde) return false;
   gewaarschuwdVoor.set(err, waarde); err.textContent = tekst; err.hidden = false; return true;
 }
+// Invulveld urenstand zoals de teller: hele uren + een vakje voor het cijfer achter de punt (1/10)
+function urenVeld(id, w, ph = "") {
+  const heel = w == null ? "" : Math.floor(w), tiende = w == null ? "" : Math.round((w - Math.floor(w)) * 10) || "";
+  return `<div class="urenin"><input id="${id}" type="text" inputmode="numeric" value="${heel}" placeholder="${esc(ph)}"><span class="punt">,</span><input id="${id}T" class="tiende" type="text" inputmode="numeric" maxlength="1" value="${tiende}" placeholder="0" aria-label="Cijfer achter de punt (vakje 1/10)"><span class="t10">1/10</span></div>`;
+}
+function urenUit(root, id) {
+  const ruw = String(root.querySelector("#" + id).value || "").trim(), tv = String((root.querySelector("#" + id + "T") || {}).value || "").trim();
+  if (!ruw) return null;
+  let n;
+  if (/,\d+$/.test(ruw) || /^\d+\.\d$/.test(ruw)) n = Number(ruw.replace(/\.(?=\d{3})/g, "").replace(",", ".")); // met komma of één cijfer achter de punt: decimaal
+  else n = numOrNull(ruw);
+  if (n == null || isNaN(n)) return null;
+  if (/^\d$/.test(tv) && Number.isInteger(n)) n += Number(tv) / 10;
+  return Math.round(n * 10) / 10;
+}
 const urenVan = m => { const d = urenDatum(m); return d ? "stand van " + fmtDate(d) : "datum onbekend"; };
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2400); }
@@ -1343,8 +1363,8 @@ function newMelding(preMach) {
       <div class="cats" id="fcats"></div>
       <div class="mpick" id="mpick"></div>
       <input id="mvrij" type="text" placeholder="Wat is het dan?" hidden></div>
-    <div class="field" id="urenF" hidden><label for="uren">Urenstand <span>(als je 'm weet; hele uren, zonder het 1/10-cijfer)</span></label>
-      <input id="uren" type="text" inputmode="numeric"></div>
+    <div class="field" id="urenF" hidden><label for="uren">Urenstand <span>(als je 'm weet)</span></label>
+      ${urenVeld("uren", null)}</div>
     <div class="field"><label for="tekst">Wat is er aan de hand?</label>
       <textarea id="tekst" placeholder="Kort is prima. Bijv. 'slang lekt achter links'"></textarea></div>
     <div class="field"><span class="lbl">Hoe dringend?</span>
@@ -1381,7 +1401,7 @@ function newMelding(preMach) {
     });
     ov.querySelectorAll(".prio button").forEach(b => b.onclick = () => { st.prio = b.dataset.p; ov.querySelectorAll(".prio button").forEach(o => o.setAttribute("aria-pressed", o === b)); });
     ov.querySelector("#plaats").onclick = async () => {
-      const tekst = ov.querySelector("#tekst").value.trim(), door = ov.querySelector("#door").value.trim(), vr = vrij.value.trim(), u = urenF.hidden ? null : numOrNull(urenI.value);
+      const tekst = ov.querySelector("#tekst").value.trim(), door = ov.querySelector("#door").value.trim(), vr = vrij.value.trim(), u = urenF.hidden ? null : urenUit(ov, "uren");
       const err = ov.querySelector("#err"); const fail = m => { err.textContent = m; err.hidden = false; };
       if (!st.machineId && !(st.overig && vr)) return fail("Kies een machine, of vul bij Overig in wat het is.");
       if (!tekst && !st.fotos.length) return fail("Zet er een foto of een korte omschrijving bij.");
@@ -1497,7 +1517,7 @@ function ohForm(mid, oid) {
     <p class="hint" style="margin-top:-8px">${nrNaam(m)}</p>
     <div class="two">
       <div class="field"><label for="od">Datum</label><input id="od" type="date" value="${o ? isoDag(o.t) : today}" max="${today}"></div>
-      ${m.urenteller ? `<div class="field"><label for="ou">Urenstand</label><input id="ou" type="text" inputmode="numeric" value="${o ? o.uren ?? "" : m.uren ?? ""}"></div>` : "<div></div>"}
+      ${m.urenteller ? `<div class="field"><label for="ou">Urenstand</label>${urenVeld("ou", o ? o.uren : m.uren)}</div>` : "<div></div>"}
     </div>
     <div class="field"><span class="lbl">Soort</span>
       <div class="prio" id="osrt" style="grid-template-columns:repeat(3,1fr)">${["", "controle", "reparatie"].map(k => `<button type="button" data-s="${k}" aria-pressed="${(o ? o.soort || "" : "") === k}">${k === "" ? "Beurt" : OHSOORT[k]}</button>`).join("")}</div>
@@ -1510,7 +1530,7 @@ function ohForm(mid, oid) {
     ov.querySelectorAll("#osrt button").forEach(b => b.onclick = () => ov.querySelectorAll("#osrt button").forEach(x => x.setAttribute("aria-pressed", x === b)));
     ov.querySelector("#oOk").onclick = () => {
       const d = ov.querySelector("#od").value, wat = ov.querySelector("#ow").value.trim(), door = ov.querySelector("#odoor").value.trim();
-      const u = m.urenteller ? numOrNull(ov.querySelector("#ou").value) : null;
+      const u = m.urenteller ? urenUit(ov, "ou") : null;
       const err = ov.querySelector("#err"); const fail = t => { err.textContent = t; err.hidden = false; };
       if (!d) return fail("Kies een datum.");
       if (m.urenteller && u == null && !(o && o.uren == null) && !ov.querySelector('#osrt [data-s="reparatie"][aria-pressed="true"]')) return fail("Vul de urenstand in, anders kan de volgende beurt niet berekend worden.");
@@ -1537,12 +1557,12 @@ function instelForm(lijst, i) {
   const iv = m.interval || {}, lo = lastOh(mid), rest = lijst.length - i - 1, today = new Date().toISOString().slice(0, 10);
   openSheet(`${head("Onderhoud instellen")}
     <p class="hint" style="margin-top:-8px"><b>${nrNaam(m)}</b>${lijst.length > 1 ? ` · ${i + 1} van ${lijst.length}` : ""}</p>
-    ${m.urenteller ? `<div class="field"><label for="iNu">Urenstand nu</label><input id="iNu" type="text" inputmode="numeric" value="${m.uren ?? ""}" placeholder="Wat staat er nu op de teller?"></div>` : ""}
+    ${m.urenteller ? `<div class="field"><label for="iNu">Urenstand nu</label>${urenVeld("iNu", m.uren, "Wat staat er op de teller?")}</div>` : ""}
     <span class="lbl">Laatste beurt</span>
     ${lo ? `<p class="hint">Staat er al: ${fmtDate(lo.t)}${lo.uren != null ? " bij " + nf(lo.uren) + " uur" : ""}. Een nieuwe beurt vul je in met Onderhoud gedaan.</p>` : `
     <div class="two">
       <div class="field"><label for="iD">Datum <span>(ongeveer is goed)</span></label><input id="iD" type="date" max="${today}"></div>
-      ${m.urenteller ? `<div class="field"><label for="iBu">Urenstand toen</label><input id="iBu" type="text" inputmode="numeric" placeholder="Bijv. 4200"></div>` : "<div></div>"}
+      ${m.urenteller ? `<div class="field"><label for="iBu">Urenstand toen</label>${urenVeld("iBu", null, "Bijv. 4200")}</div>` : "<div></div>"}
     </div>
     <div class="field"><label for="iW">Wat is er gedaan? <span>(optioneel)</span></label><input id="iW" type="text" placeholder="Bijv. 500-urenbeurt"></div>`}
     <span class="lbl">Interval <span>(wat het eerst komt, leeg laten mag)</span></span>
@@ -1565,8 +1585,8 @@ function instelForm(lijst, i) {
     const eerste = ov.querySelector("#iNu, #iD"); if (eerste && window.matchMedia && matchMedia("(pointer: fine)").matches) eerste.focus();
     ov.querySelector("#iOk").onclick = () => {
       const err = ov.querySelector("#err"), fail = t => { err.textContent = t; err.hidden = false; };
-      const nu = m.urenteller ? numOrNull(val("#iNu")) : null, ivU = m.urenteller ? numOrNull(val("#iU")) : null, ivM = numOrNull(val("#iM"));
-      const d = val("#iD"), bu = m.urenteller ? numOrNull(val("#iBu")) : null;
+      const nu = m.urenteller ? urenUit(ov, "iNu") : null, ivU = m.urenteller ? numOrNull(val("#iU")) : null, ivM = numOrNull(val("#iM"));
+      const d = val("#iD"), bu = m.urenteller ? urenUit(ov, "iBu") : null;
       if (bu != null && !d) return fail("Vul ook de datum van die beurt in (ongeveer is goed).");
       if (d && ivU && bu == null) return fail("Vul ook de urenstand bij die beurt in, anders kan de app niet uitrekenen hoeveel uur er nog over is.");
       if (ivU && bu != null && nu == null) return fail("Vul ook de urenstand nu in.");
@@ -1586,12 +1606,12 @@ function urenForm(mid) {
   const m = mach(mid);
   openSheet(`${head("Urenstand")}
     <p class="hint" style="margin-top:-8px">${esc(m.naam)}${m.uren != null ? " · laatst bekend " + nf(m.uren) + " uur (" + urenVan(m) + ")" : ""}</p>
-    <div class="field"><label for="uu">Huidige urenstand <span>(hele uren: zonder het cijfer in het vakje 1/10)</span></label><input id="uu" type="text" inputmode="numeric" value="${m.uren ?? ""}"></div>
+    <div class="field"><label for="uu">Huidige urenstand</label>${urenVeld("uu", m.uren)}</div>
     <p class="err" id="err" hidden></p>
     <button class="btn primary groot" id="uOk">Opslaan</button>`, ov => {
     let gewaarschuwd = false;
     ov.querySelector("#uOk").onclick = () => {
-      const u = numOrNull(ov.querySelector("#uu").value), err = ov.querySelector("#err");
+      const u = urenUit(ov, "uu"), err = ov.querySelector("#err");
       if (u == null) { err.textContent = "Vul een getal in."; err.hidden = false; return; }
       if (m.uren != null && u < m.uren && !gewaarschuwd) { gewaarschuwd = true; err.textContent = `Dat is lager dan de laatst bekende stand (${nf(m.uren)}). Klopt het? Tik nog een keer op Opslaan om toch te bewaren.`; err.hidden = false; return; }
       if (waarschuwEenKeer(err, urenRaar(m, u), u)) return;
@@ -1623,7 +1643,7 @@ function machineForm(mid) {
     <label class="check"><input id="mut" type="checkbox" ${ut0 ? "checked" : ""}> Heeft een urenteller</label>
     ${m ? `<label class="check"><input id="march" type="checkbox" ${m.archief ? "checked" : ""}> Ingeruild / niet meer in gebruik <span class="hint">(dan alleen nog in het tabje Ingeruild, met geschiedenis)</span></label>` : ""}
     <div class="two">
-      <div class="field" id="muF"><label for="mu">Urenstand nu</label><input id="mu" type="text" inputmode="numeric" value="${m && m.uren != null ? m.uren : ""}" placeholder="Optioneel"></div>
+      <div class="field" id="muF"><label for="mu">Urenstand nu</label>${urenVeld("mu", m ? m.uren : null, "Optioneel")}</div>
       <div class="field" id="miuF"><label for="miu">Beurt elke … uur</label><input id="miu" type="text" inputmode="numeric" value="${iv.uren ?? ""}" placeholder="Bijv. 500"></div>
     </div>
     <div class="field"><label for="mim">Beurt elke … maanden</label><input id="mim" type="text" inputmode="numeric" value="${iv.maanden ?? ""}" placeholder="Bijv. 12"></div>
@@ -1648,7 +1668,7 @@ function machineForm(mid) {
       if (db.machines.some(x => x.id !== mid && x.naam.toLowerCase() === n.toLowerCase() && (x.nr || "") === nr)) { err.textContent = "Er is al een machine met die naam" + (nr ? " en dat nummer" : "") + ". Geef hem een machinenummer of een andere naam."; err.hidden = false; return; }
       const nieuw = Object.assign({}, m || { id: nieuwId("m_") }, {
         naam: n, type: t, nr, bouwjaar: ov.querySelector("#mbj").value.trim(), model: ov.querySelector("#mmt").value.trim(), chassis: ov.querySelector("#mch").value.toUpperCase().replace(/\s+/g, ""), info: ov.querySelector("#minf").value.trim(), kenteken: ov.querySelector("#mk").value.trim().toUpperCase().replace(/\s+/g, "-"), cat, urenteller: ut.checked, archief: ov.querySelector("#march") && ov.querySelector("#march").checked ? (m.archief || isoDag(Date.now())) : "",
-        uren: ut.checked ? numOrNull(ov.querySelector("#mu").value) : null,
+        uren: ut.checked ? urenUit(ov, "mu") : null,
         interval: { uren: ut.checked ? numOrNull(ov.querySelector("#miu").value) : null, maanden: numOrNull(ov.querySelector("#mim").value) }
       });
       if (m && nieuw.uren !== (m.uren ?? null) && waarschuwEenKeer(err, urenRaar(m, nieuw.uren), nieuw.uren)) return;
