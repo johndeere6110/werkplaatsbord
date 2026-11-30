@@ -341,7 +341,7 @@ function dagelijks() {
     [['met', sch, met], ['zonder', null, zonder]].forEach(function (x) {
       const s = x[1]; let lvl = 2; const delen = [];
       if (iv.uren && m.uren != null && l.uren != null) {
-        const rest = s ? Math.round((l.uren + iv.uren - s.nu) / 10) * 10 : l.uren + iv.uren - m.uren, g = s ? '± ' : '', gs = s ? ' (geschat)' : '';
+        const rest = s ? Math.round((l.uren + iv.uren - s.nu) / 10) * 10 : Math.round(l.uren + iv.uren - m.uren), g = s ? '± ' : '', gs = s ? ' (geschat)' : '';
         delen.push(rest >= 0 ? 'nog ' + g + rest + ' uur' + gs : g + (-rest) + ' uur over tijd' + gs);
         lvl = Math.min(lvl, rest < 0 ? 0 : rest <= Math.max(50, s ? s.perDag * 14 : 0) ? 1 : 2);
       }
