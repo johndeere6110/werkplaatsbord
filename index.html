@@ -298,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 55; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 56; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -820,7 +820,7 @@ const isOld = x => x.status !== "klaar" && (Date.now() - x.t) > 14 * DAY;
 const STAT = { open: "Open", bezig: "Open", klaar: "Klaar" };
 const OHL = { late: "Te laat", soon: "Binnenkort", ok: "Op schema", none: "Geen interval", onb: "Laatste beurt?" };
 // Keuringen: {id k_..., machineId, soort, tot (geldig tot), maanden, vooraf (dagen waarschuwen), notitie, hist [{t, tot, door, opm}]}
-const KSOORTEN = ["APK", "Kraankeuring", "Hijsmiddelen", "NEN 3140", "Brandblusser", "Tachograaf"];
+const KSOORTEN = ["APK", "Beurt", "Keuring", "Kraankeuring", "Hijsmiddelen", "NEN 3140", "Brandblusser", "Tachograaf"];
 const KL = { late: "Verlopen", soon: "Verloopt binnenkort", ok: "Geldig" };
 const dagStart = ts => new Date(ts).setHours(0, 0, 0, 0);
 const isoDag = ts => { const d = new Date(ts); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
