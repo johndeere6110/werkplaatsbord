@@ -298,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 51; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 52; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -660,19 +660,19 @@ function schatting(m) {
   }
   return { nu: Math.round(m.uren + gem * dagen), perDag: gem, straks: gem, gem, seizoen: "", van: ud };
 }
-// Tikfout-controle: een nieuwe stand die meer omhoog gaat dan er in die tijd bij kan (16 uur per dag, minstens 100),
-// of een stand van meer dan 100.000. Geeft de waarschuwing terug, of "" als het kan.
+// Tikfout-controle: een nieuwe stand die meer omhoog gaat dan er in die tijd bij kan (16 uur per dag, minstens 100,
+// en nooit meer dan 1.500 in één keer), of een stand van meer dan 100.000. Geeft de waarschuwing terug, of "" als het kan.
 function urenRaar(m, u, t = Date.now()) {
   if (!m || u == null) return "";
   const ref = m.uren, refT = urenDatum(m), dagen = refT ? Math.max(1, (t - refT) / DAY) : 365;
-  const kan = x => ref == null || (refT && t < refT) || (x >= ref && x - ref <= Math.max(100, 16 * dagen));
+  const kan = x => ref == null || (refT && t < refT) || (x >= ref && x - ref <= Math.min(1500, Math.max(100, 16 * dagen)));
   // veel tellers hebben een vakje "1/10": het laatste cijfer is een tiende uur
   const tiende = Math.round(u / 10), tip = !kan(u) && u >= 1000 && kan(tiende) ? ` Het laatste cijfer op de teller is vaak een tiende uur (vakje 1/10): bedoel je ${nf(tiende)}?` : "";
   if (u > 100000) return `${nf(u)} uur is wel erg veel.${tip || " Eén cijfer te veel getikt?"} Klopt het toch, tik dan nog een keer op Opslaan.`;
   if (ref == null || u <= ref || (refT && t < refT)) return "";
   if (kan(u)) return "";
   if (tip) return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}).${tip} Klopt het toch, tik dan nog een keer op Opslaan.`;
-  return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}), meer dan er in die tijd bij kan. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
+  return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}), ${u - ref > 1500 && u - ref <= 16 * dagen ? "meer dan 1.500 uur in één keer" : "meer dan er in die tijd bij kan"}. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
 }
 // Eén keer waarschuwen per ingevulde waarde: zelfde waarde nog een keer opslaan = toch bewaren
 const gewaarschuwdVoor = new WeakMap();
