@@ -301,7 +301,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 60; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 61; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -356,8 +356,9 @@ function startMachines() {
 // db = de gegevens; meta[id] = {s: soort, g: tijdstip laatste wijziging, weg: 1 als weggehaald}; dirty = nog naar de groep sturen
 let opgeslagen = store.get("wpbData", null);
 if (!opgeslagen) {
-  const machines = startMachines(), meta = {};
-  machines.forEach(m => meta[m.id] = { s: "machine", g: 1 }); // g = 1: alles wat al in de groep staat wint
+  // Nieuwe telefoon: leeg beginnen. Alles komt uit de groep (pas na de groepscode of de uitnodigingslink); zo kan een
+  // telefoon nooit eigen startgegevens over die van de werkplaats heen zetten. (startMachines alleen voor een lege groep.)
+  const machines = [], meta = {};
   opgeslagen = { machines, meldingen: [], onderhoud: [], meta, dirty: [] };
 }
 const db = { machines: opgeslagen.machines || [], meldingen: opgeslagen.meldingen || [], onderhoud: opgeslagen.onderhoud || [], keuringen: opgeslagen.keuringen || [] };
@@ -1053,6 +1054,12 @@ function render() {
   counts();
   if (mcat !== "Alles" && !(mcat === ARCHIEF ? db.machines.some(m => !actief(m)) : actieveMachines().some(m => catOf(m) === mcat))) mcat = "Alles";
   view === "meldingen" ? renderMeldingen() : renderMachines();
+  if (!groepAan()) {
+    $("#view").insertAdjacentHTML("afterbegin", `<div style="margin:0 0 12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px"><b>Nog niet aangesloten bij de werkplaats</b>
+      <p class="hint" style="margin:6px 0 10px">Open de uitnodigingslink die je hebt gekregen, of vul de groepscode in bij Instellingen. Daarna komen de machines, storingen en onderhoud vanzelf binnen.</p>
+      <button class="btn primary" type="button" id="naarInst">Groepscode invullen</button></div>`);
+    $("#naarInst").onclick = () => instellingen();
+  }
   vulFotos($("#view"));
   if (view === "meldingen") { $("#navMeld").setAttribute("aria-current", "page"); $("#navMach").removeAttribute("aria-current"); }
   else { $("#navMach").setAttribute("aria-current", "page"); $("#navMeld").removeAttribute("aria-current"); }
@@ -1923,7 +1930,7 @@ setInterval(() => { if (document.visibilityState === "visible") planSync(0); }, 
   if (tel && !los && !store.get("wpbTipWeg", false)) $("#installTip").hidden = false;
   $("#installTipWeg").onclick = () => { store.set("wpbTipWeg", true); $("#installTip").hidden = true; };
 })();
-if (!groepAan()) { lijstInlezen(); excelInlezen(); } // met de groep: na de eerste geslaagde sync
+// Machinelijst en Excel-schema's alleen met de groep (na de eerste geslaagde sync), nooit los op de telefoon
 setWho(); render(); statusTekst();
 neemUitnodiging();
 if (!me) instellingen();
