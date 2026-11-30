@@ -298,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 57; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 58; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -2159,6 +2159,25 @@ neemUitnodiging();
 if (!me) instellingen();
 planSync(300);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Nieuwe versie? Dan zelf herladen (ook als de app dagen open staat, bv. op de pc). Het versienummer staat in sw.js
+// (CACHE = werkplaatsbord-v<VERSIE>). Niet midden in het invullen; niet steeds opnieuw als de server nog even de oude geeft.
+async function versieCheck() {
+  if (!navigator.onLine) return;
+  try {
+    const tekst = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
+    const nieuw = Number((tekst.match(/werkplaatsbord-v(\d+)/) || [])[1]);
+    if (!(nieuw > VERSIE)) return;
+    if ($("#sheetRoot").innerHTML && sheetAangeraakt) return; // eerst afmaken; volgende keer opnieuw kijken
+    let geprobeerd = 0; try { geprobeerd = Number(sessionStorage.getItem("wpbHerlaad" + nieuw)) || 0; } catch (e) {}
+    if (Date.now() - geprobeerd < 5 * 60000) return;
+    try { sessionStorage.setItem("wpbHerlaad" + nieuw, String(Date.now())); } catch (e) {}
+    try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) await reg.update(); } catch (e) {}
+    location.reload();
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") versieCheck(); });
+setInterval(versieCheck, 5 * 60000);
+setTimeout(versieCheck, 20000);
 })();
 </script>
 </body>

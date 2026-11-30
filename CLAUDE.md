@@ -49,6 +49,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Gebruik geen alert(), confirm() of prompt(); bevestigen met armed() (twee keer tikken) en foutteksten in het venster.
 - Bij elke wijziging: verhoog VERSIE in index.html én CACHE in sw.js (werkplaatsbord-v1 -> v2), anders krijgen
   geïnstalleerde apps de update niet. Cachenamen beginnen met "werkplaatsbord-": de service worker ruimt alleen die op.
+- versieCheck(): de app leest het nummer uit sw.js (werkplaatsbord-v<n>) en herlaadt zelf als dat hoger is dan VERSIE
+  (bij terugkomen, elke 5 min). VERSIE en het CACHE-nummer moeten dus altijd gelijk zijn.
 - Eigen app-identiteit: manifest.webmanifest met "id": "/werkplaatsbord/". Niet veranderen.
 - Icoon: icon.svg is de bron (dakje met gekruiste steeksleutels); icon-192/512.png en apple-touch-icon.png (180) zijn
   daaruit gemaakt.
