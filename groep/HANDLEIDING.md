@@ -88,6 +88,9 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   0217 Krone Big M, 0401 Mengmesttank Kaweco), de Excel-geschiedenis van de Kobelco 1106, en keuringen, storingen en
   beurten die mee weg gingen met de dubbele Doosan/Kobelco (naar 1104/1106, zie VERVANG). Bewust weggehaalde dingen
   (machine bestaat nog) blijven weg. Het logboek zegt wat er is teruggezet.
+- **Herstel 30-11 (2):** functie **overschrevenTerugzetten** één keer uitvoeren. Zet de urenstanden, namen en
+  instellingen terug die een nieuwe telefoon om 10:40 overschreef (vergeleken met de versie van 29-11), alleen waar nog
+  precies de overschreven waarde staat. Haalt 0217, 0401 (op 27-11 bewust weggehaald) en de dubbele 0703 weer weg.
 - **Keuringsrapporten** (PDF of foto, vanaf app-versie 23) komen in dezelfde Drive-map als de foto's, als <id>.pdf; in de
   beschrijving van het bestand staat de machine, de keuring en de datum. Met een ouder script blijven ze op de telefoon
   tot het script is bijgewerkt. **fotosOpruimen** laat rapporten staan.
