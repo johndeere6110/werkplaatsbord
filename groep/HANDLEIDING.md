@@ -52,7 +52,8 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
 - Blad **open storingen**: overzicht om te lezen (machine, storing, hoe dringend, wie, wanneer). Wordt na elke keer
   bijwerken opnieuw gemaakt. Meteen zien: in de Apps Script-editor de functie `overzichtNu` kiezen en *Uitvoeren*.
 - **Iets bij iedereen weghalen:** zet in kolom **weg** bijvoorbeeld `ja`. Bij het volgende bijwerken is het bij
-  iedereen weg. Terugzetten: kolom *weg* weer leegmaken.
+  iedereen weg. Terugzetten: kolom *weg* weer leegmaken (het script zet er dan een terug-stempel bij, zodat ook een
+  telefoon die het weghalen nog onthoudt hem terugneemt).
 - **Definitief opruimen:** een regel met `verwijderd` mag je helemaal weghalen (rechtsklik op het rijnummer →
   *Rij verwijderen*), maar pas als alle telefoons daarna een keer bijgewerkt hebben. Anders kan een telefoon die lang
   uit stond hem terugzetten.
@@ -82,9 +83,11 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   week, dan rekent het script met een schatting van nu (gemiddeld gebruik uit de beurten, reparaties en storingen met
   uren). Per telefoon uit te zetten in de app; dat staat in de kolom **schatting** van het blad telefoons (ja/nee).
   Alleen het script opnieuw plakken en een nieuwe versie implementeren; meldingenInstellen hoeft niet opnieuw.
-- **Keuringen terugzetten** die mee weg gingen met een dubbele machine: functie **keuringenTerugzetten** één keer
-  uitvoeren. Ze komen bij de machine uit VERVANG in het script (nu: dubbele Doosan → 1104, Kobelco → 1106), met hun
-  rapporten. Bewust weggehaalde keuringen (machine bestaat nog) blijven weg. Het logboek zegt wat er is teruggezet.
+- **Herstel 30-11:** functie **terugzetten** (of de oude naam keuringenTerugzetten) één keer uitvoeren. Zet terug:
+  de machines die app-versie 54-56 opnieuw weghaalde (0701 New Holland T7.245, 0708 T214 Herder, 0709 T214 Stephan,
+  0217 Krone Big M, 0401 Mengmesttank Kaweco), de Excel-geschiedenis van de Kobelco 1106, en keuringen, storingen en
+  beurten die mee weg gingen met de dubbele Doosan/Kobelco (naar 1104/1106, zie VERVANG). Bewust weggehaalde dingen
+  (machine bestaat nog) blijven weg. Het logboek zegt wat er is teruggezet.
 - **Keuringsrapporten** (PDF of foto, vanaf app-versie 23) komen in dezelfde Drive-map als de foto's, als <id>.pdf; in de
   beschrijving van het bestand staat de machine, de keuring en de datum. Met een ouder script blijven ze op de telefoon
   tot het script is bijgewerkt. **fotosOpruimen** laat rapporten staan.

@@ -167,27 +167,53 @@ function bestandSchrijf_(b) {
 // Eenmalig, zelf uitvoeren in de editor: keuringen (en storingen/onderhoud) terugzetten die mee weg gingen toen hun
 // machine werd weggehaald. Ze worden gekoppeld aan de machine die ervoor in de plaats kwam (VERVANG). Keuringen waarvan
 // de machine er nog is, zijn bewust weggehaald en blijven weg. De app neemt ze over dankzij "terug" (tijdstempel).
-function keuringenTerugzetten() {
+// Herstel 30-11: kies deze functie en klik op Uitvoeren (één keer). Zet terug wat per ongeluk weg is gegaan:
+// - machines die app-versie 54-56 weer weghaalde nadat ze in de sheet waren teruggezet (zonder hun geschiedenis,
+//   dat doet de verwijderknop nooit): New Holland T7.245 (0701), Valtra T214 Herder (0708), T214 Stephan (0709),
+//   Krone Big M (0217), Mengmesttank Kaweco (0401);
+// - de Excel-geschiedenis van de Kobelco (1106) die 's ochtends mee wegging met de dubbele;
+// - keuringen, storingen en beurten die mee weggingen met de dubbele Doosan/Kobelco (v5/v7 -> 1104/1106).
+// Alles krijgt een terug-stempel, dan nemen ook telefoons die nog op een oude versie zitten het over.
+function terugzetten() {
+  const MACHINES = ['n0701', 'n0708', 'n0709', 'n0217', 'n0401'];
+  const ONDERHOUD = ['ox86a6d83f20', 'ox0294c33ff4', 'oxdefbfd4ac6', 'ox634c6d0322']; // Kobelco 210 uit Excel
   const VERVANG = { v5: 'n1104', v7: 'n1106' }; // dubbele Doosan (Teun) -> 1104, Kobelco (Lucas) -> 1106
-  const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), machines = {};
-  for (let i = 1; i < v.length; i++) if (String(v[i][1]) === 'machine') machines[String(v[i][0])] = { weg: !!String(v[i][6]).trim(), naam: (function () { try { return JSON.parse(String(v[i][7])).naam; } catch (x) { return ''; } })() };
-  const nu = Date.now(), log = [], tel = { storing: 0, onderhoud: 0 };
+  const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), nu = Date.now(), log = [];
+  const zetTerug = function (i, d) {
+    d.terug = nu;
+    const rij = [v[i][0], v[i][1], String(v[i][2]), String(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)];
+    sh.getRange(i + 1, 1, 1, KOP.length).setValues([rij]); v[i] = rij;
+  };
+  const lees = function (i) { try { return JSON.parse(String(v[i][7])); } catch (x) { return null; } };
+  // 1. de machines en de Kobelco-geschiedenis
+  for (let i = 1; i < v.length; i++) {
+    const id = String(v[i][0]);
+    if (MACHINES.indexOf(id) < 0 && ONDERHOUD.indexOf(id) < 0) continue;
+    if (String(v[i][6]).trim() !== 'verwijderd') continue;          // staat er al (of met de hand weggehaald: zo laten)
+    const d = lees(i); if (!d) { log.push('NIET teruggezet (geen gegevens): ' + id); continue; }
+    zetTerug(i, d);
+    log.push((MACHINES.indexOf(id) >= 0 ? 'Machine teruggezet: ' + (d.nr ? d.nr + ' ' : '') + d.naam : 'Beurt teruggezet: ' + id));
+  }
+  // 2. keuringen, storingen en beurten van een machine die er niet meer is
+  const machines = {};
+  for (let i = 1; i < v.length; i++) if (String(v[i][1]) === 'machine') machines[String(v[i][0])] = { weg: !!String(v[i][6]).trim(), naam: (lees(i) || {}).naam || '' };
+  const tel = { storing: 0, onderhoud: 0 };
   for (let i = 1; i < v.length; i++) {
     const soort = String(v[i][1]);
     if (['keuring', 'storing', 'onderhoud'].indexOf(soort) < 0 || String(v[i][6]).trim() !== 'verwijderd' || !String(v[i][7]).trim()) continue;
-    let d; try { d = JSON.parse(String(v[i][7])); } catch (x) { continue; }
+    const d = lees(i); if (!d) continue;
     const m = machines[d.machineId];
     if (m && !m.weg) continue;                                   // machine bestaat nog: bewust weggehaald
     const doel = VERVANG[d.machineId];
     if (!doel || !machines[doel] || machines[doel].weg) { if (soort === 'keuring') log.push('NIET teruggezet (machine onbekend): ' + (d.soort || d.id) + ' van ' + d.machineId); continue; }
-    d.machineId = doel; d.terug = nu;
-    sh.getRange(i + 1, 1, 1, KOP.length).setValues([[v[i][0], soort, String(v[i][2]), String(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)]]);
+    d.machineId = doel; zetTerug(i, d);
     if (soort === 'keuring') log.push('Keuring teruggezet: ' + (d.soort || d.id) + ' -> ' + machines[doel].naam); else tel[soort]++;
   }
   if (tel.onderhoud || tel.storing) log.push('Ook teruggezet: ' + tel.onderhoud + ' beurten/reparaties en ' + tel.storing + ' storingen.');
   overzicht_();
   Logger.log(log.length ? log.join('\n') : 'Niks gevonden om terug te zetten.');
 }
+function keuringenTerugzetten() { terugzetten(); } // oude naam: doet hetzelfde
 function fotosOpruimen() {
   const v = blad_(BLAD, KOP).getDataRange().getValues(), nodig = {};
   for (let i = 1; i < v.length; i++) {
@@ -230,7 +256,17 @@ function overzichtNu() { overzicht_(); }
 function onEdit(e) {
   if (!e || !e.range || e.range.getSheet().getName() !== BLAD || e.range.getRow() < 2) return;
   if (e.range.getColumn() <= 7 && e.range.getLastColumn() >= 7) {
-    for (let n = e.range.getRow(); n <= e.range.getLastRow(); n++) e.range.getSheet().getRange(n, 5).setValue(Date.now());
+    const sh = e.range.getSheet();
+    for (let n = e.range.getRow(); n <= e.range.getLastRow(); n++) {
+      const nu = Date.now();
+      sh.getRange(n, 5).setValue(nu);
+      // "weg" leeggemaakt = met de hand teruggezet: terug-stempel in de gegevens, dan neemt elke telefoon het over
+      // (ook een die het weghalen nog onthoudt) en haalt niemand hem meteen weer weg
+      const r = sh.getRange(n, 7, 1, 2).getValues()[0];
+      if (!String(r[0]).trim() && String(r[1]).trim()) {
+        try { const d = JSON.parse(String(r[1])); d.terug = nu; sh.getRange(n, 8).setValue(JSON.stringify(d)); } catch (x) {}
+      }
+    }
   }
   overzicht_();
 }

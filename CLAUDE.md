@@ -25,8 +25,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Groep: groep/apps-script.gs in een eigen Google Sheet (zie groep/HANDLEIDING.md), web-app-URL in GROEP_URL_VAST in
   index.html (zolang die leeg is staat er een veld Web-app-URL in Instellingen). Per record wint de nieuwste g;
   weggehaald = rij met weg "verwijderd". Nieuwste g wint, ook bij terugzetten: met de hand "verwijderd"
-  weghalen in de sheet (onEdit zet gewijzigd = nu) zet hem terug. NIET een regel "weghalen is blijvend" in de app
-  zetten zonder dat onEdit dat meeneemt (versie 54-56 haalde zo teruggezette machines meteen weer weg). Foto's als bestand <id>.jpg in de Drive-map "Werkplaatsbord foto's" (id in scripteigenschap FOTOMAP_ID); versturen
+  weghalen in de sheet (onEdit zet gewijzigd = nu en terug = nu in de data) zet hem terug. Herstel van 30-11: terugzetten()
+  in het script (machines die versie 54-56 weer weghaalde + Kobelco-Excel + VERVANG v5/v7). Een regel "weghalen is
+  blijvend" in de app (versie 54-56) haalde teruggezette machines weer weg; niet terugzetten zonder goed na te denken. Foto's als bestand <id>.jpg in de Drive-map "Werkplaatsbord foto's" (id in scripteigenschap FOTOMAP_ID); versturen
   als {foto: {id, data, omschrijving}}, ophalen met ?foto=<id> (data-URL terug).
   Keuringsrapporten (PDF of foto) als d_... in dezelfde IndexedDB-store en als <id>.pdf/.jpg in dezelfde Drive-map;
   versturen als {bestand: {id, data, omschrijving}}, ophalen met ?bestand=<id>. Alleen als GET bestanden: true geeft
