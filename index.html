@@ -301,7 +301,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 62; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 63; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -380,9 +380,11 @@ if (tabKanaal) {
     const m = e.data || {}; if (m.van === tabId) return;
     if (m.t === "hallo" && tabActief) tabKanaal.postMessage({ t: "bezet", van: tabId });
     else if (m.t === "bezet" && tabActief) tabScherm("Is al open in een ander tabblad of venster. Daar verder, of hier?");
-    else if (m.t === "overnemen") tabScherm("Is in een ander tabblad of venster geopend. Hier weer verder?");
+    else if (m.t === "overnemen") tabScherm("Je werkt nu verder in het andere venster. Hier weer verder?");
   };
-  tabKanaal.postMessage({ t: "hallo", van: tabId });
+  // Zelf (zichtbaar) geopend: het nieuwste venster gaat gewoon door, het oude gaat stil. Op de achtergrond geladen
+  // (herstelde tabbladen, herladen bij een update): eerst vragen, dan blijft het venster waar je in werkt de baas.
+  tabKanaal.postMessage({ t: document.visibilityState === "hidden" ? "hallo" : "overnemen", van: tabId });
 }
 function bewaar() {
   if (!tabActief) return; // stilgezet tabblad: niks overschrijven
