@@ -54,9 +54,9 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
 - **Iets bij iedereen weghalen:** zet in kolom **weg** bijvoorbeeld `ja`. Bij het volgende bijwerken is het bij
   iedereen weg. Terugzetten: kolom *weg* weer leegmaken (het script zet er dan een terug-stempel bij, zodat ook een
   telefoon die het weghalen nog onthoudt hem terugneemt).
-- **Definitief opruimen:** een regel met `verwijderd` mag je helemaal weghalen (rechtsklik op het rijnummer →
-  *Rij verwijderen*), maar pas als alle telefoons daarna een keer bijgewerkt hebben. Anders kan een telefoon die lang
-  uit stond hem terugzetten.
+- **Regels met `verwijderd` nooit uit de sheet halen** (geen *Rij verwijderen*). Zo'n regel is het geheugen dat iets weg
+  is. Haal je hem weg, dan zet een nieuwe telefoon (of een telefoon die lang uit stond) hem gewoon weer terug: die leest
+  de machinelijst en de Excel-schema's zelf in en ziet dan niet meer dat dat ding ooit is weggehaald.
 - **Foto's opruimen:** in de Apps Script-editor de functie `fotosOpruimen` kiezen en *Uitvoeren*. Dat zet foto's van
   verwijderde storingen in de prullenbak van Drive. Afgevinkte storingen houden hun foto's.
 - **Zelf ook bij de sheet kunnen:** deel de sheet (knop **Delen** rechtsboven) met je eigen Google-account als
