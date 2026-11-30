@@ -293,7 +293,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 49; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 50; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -659,11 +659,14 @@ function schatting(m) {
 // of een stand van meer dan 100.000. Geeft de waarschuwing terug, of "" als het kan.
 function urenRaar(m, u, t = Date.now()) {
   if (!m || u == null) return "";
-  if (u > 100000) return `${nf(u)} uur is wel erg veel. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
-  const ref = m.uren, refT = urenDatum(m);
+  const ref = m.uren, refT = urenDatum(m), dagen = refT ? Math.max(1, (t - refT) / DAY) : 365;
+  const kan = x => ref == null || (refT && t < refT) || (x >= ref && x - ref <= Math.max(100, 16 * dagen));
+  // veel tellers hebben een vakje "1/10": het laatste cijfer is een tiende uur
+  const tiende = Math.round(u / 10), tip = !kan(u) && u >= 1000 && kan(tiende) ? ` Het laatste cijfer op de teller is vaak een tiende uur (vakje 1/10): bedoel je ${nf(tiende)}?` : "";
+  if (u > 100000) return `${nf(u)} uur is wel erg veel.${tip || " Eén cijfer te veel getikt?"} Klopt het toch, tik dan nog een keer op Opslaan.`;
   if (ref == null || u <= ref || (refT && t < refT)) return "";
-  const dagen = refT ? Math.max(1, (t - refT) / DAY) : 365;
-  if (u - ref <= Math.max(100, 16 * dagen)) return "";
+  if (kan(u)) return "";
+  if (tip) return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}).${tip} Klopt het toch, tik dan nog een keer op Opslaan.`;
   return `Dat is ${nf(u - ref)} uur meer dan de vorige stand (${nf(ref)}${refT ? " op " + fmtDate(refT) : ""}), meer dan er in die tijd bij kan. Eén cijfer te veel getikt? Klopt het toch, tik dan nog een keer op Opslaan.`;
 }
 // Eén keer waarschuwen per ingevulde waarde: zelfde waarde nog een keer opslaan = toch bewaren
@@ -1082,7 +1085,7 @@ function newMelding(preMach) {
       <div class="cats" id="fcats"></div>
       <div class="mpick" id="mpick"></div>
       <input id="mvrij" type="text" placeholder="Wat is het dan?" hidden></div>
-    <div class="field" id="urenF" hidden><label for="uren">Urenstand <span>(als je 'm weet)</span></label>
+    <div class="field" id="urenF" hidden><label for="uren">Urenstand <span>(als je 'm weet; hele uren, zonder het 1/10-cijfer)</span></label>
       <input id="uren" type="text" inputmode="numeric"></div>
     <div class="field"><label for="tekst">Wat is er aan de hand?</label>
       <textarea id="tekst" placeholder="Kort is prima. Bijv. 'slang lekt achter links'"></textarea></div>
@@ -1325,7 +1328,7 @@ function urenForm(mid) {
   const m = mach(mid);
   openSheet(`${head("Urenstand")}
     <p class="hint" style="margin-top:-8px">${esc(m.naam)}${m.uren != null ? " · laatst bekend " + nf(m.uren) + " uur (" + urenVan(m) + ")" : ""}</p>
-    <div class="field"><label for="uu">Huidige urenstand</label><input id="uu" type="text" inputmode="numeric" value="${m.uren ?? ""}"></div>
+    <div class="field"><label for="uu">Huidige urenstand <span>(hele uren: zonder het cijfer in het vakje 1/10)</span></label><input id="uu" type="text" inputmode="numeric" value="${m.uren ?? ""}"></div>
     <p class="err" id="err" hidden></p>
     <button class="btn primary groot" id="uOk">Opslaan</button>`, ov => {
     let gewaarschuwd = false;
