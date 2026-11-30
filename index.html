@@ -168,7 +168,7 @@ h1 img{width:28px;height:28px;border-radius:7px}
 .sheet{background:var(--bg);width:100%;max-width:560px;max-height:92%;overflow:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px}
 .sheet-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sheet h2{font-weight:600;font-size:1.25rem;margin:0;line-height:1.25;text-wrap:balance}
-.sheet .grote{margin:0;font-size:1.05rem;font-weight:500;overflow-wrap:anywhere}
+.sheet .grote{margin:0;font-size:1.05rem;font-weight:500;overflow-wrap:anywhere;white-space:pre-line}
 .x{border:0;background:var(--surface-2);border-radius:999px;width:38px;height:38px;font-size:1.15rem;line-height:1;flex:none;color:var(--muted)}
 .field{display:grid;gap:6px}
 .field>label,.lbl{font-weight:500;font-size:.88rem;color:var(--muted)}
@@ -301,7 +301,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 61; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 62; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -407,6 +407,17 @@ const nieuwId = p => p + Date.now().toString(36) + Math.random().toString(36).sl
 
 let me = store.get("wpbNaam", "");
 let groep = store.get("wpbGroep", { code: "", aan: false });
+// Rollen: monteurs (monteurscode, MONTEURSCODE in het script) mogen alles; gewone leden alleen storingen melden, aanvullen,
+// eigen storing afvinken (en het eerste uur aanpassen/weghalen) en urenstanden doorgeven. Het script controleert het ook.
+// rollen = het script heeft een monteurscode (anders is iedereen monteur); ok = de code van dit apparaat klopt (laatste antwoord)
+let monteur = Object.assign({ code: "", ok: true, rollen: false }, store.get("wpbMonteur", {}));
+const isMonteur = () => !groepAan() || !monteur.rollen || monteur.ok;
+const UUR = 3600000;
+const zelfde = (a, b) => !!a && String(a).trim().toLowerCase() === String(b || "").trim().toLowerCase();
+const magStoring = x => { // wat mag ik met deze storing?
+  const m = isMonteur(), eigen = zelfde(x.door, me), vers = Date.now() - (x.t || 0) < UUR;
+  return { afvinken: m || eigen, aanpassen: m || (eigen && vers), weg: m || (eigen && vers) };
+};
 const groepUrl = () => GROEP_URL_VAST || store.get("wpbGroepUrl", "");
 const groepAan = () => !!(groep.aan && groep.code && groepUrl());
 // Pushmeldingen: vast id per apparaat (wpbApparaat) en de keuze van dit apparaat (wpbPush)
@@ -1039,8 +1050,8 @@ async function vraag(body, foto) {
   try {
     const code = groep.code.trim(), opts = { signal: ac ? ac.signal : undefined, cache: "no-store" };
     const res = body
-      ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId }, body)) }))
-      : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : "&apparaat=" + encodeURIComponent(apparaatId)), opts);
+      ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId, monteur: monteur.code }, body)) }))
+      : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : "&apparaat=" + encodeURIComponent(apparaatId) + "&monteur=" + encodeURIComponent(monteur.code)), opts);
     return await res.json();
   } finally { if (t) clearTimeout(t); }
 }
@@ -1085,10 +1096,14 @@ async function syncNu() {
     if (!store.get("wpbLaatst", 0)) for (const id of dirty) if (meta[id]) meta[id].g = Math.min(meta[id].g, 2);
     const ids = teVersturen(), gBij = {}, stuur = [];
     ids.forEach(id => { const r = rijVan(id); if (r) { stuur.push(r); gBij[id] = r.gewijzigd; } else dirty.delete(id); });
+    const geweigerd = new Set();
     for (let i = 0; i < stuur.length; i += 60) {
       const r = await vraag({ rijen: stuur.slice(i, i + 60) });
       if (!r || !r.ok) throw new Error(r && r.fout || "versturen");
+      (r.geweigerd || []).forEach(id => geweigerd.add(String(id)));
     }
+    // Het script weigerde iets (geen monteur): dan wint wat in de groep staat, en wat daar niet staat gaat hier weg
+    geweigerd.forEach(id => { if (meta[id]) meta[id].g = 0; dirty.delete(id); });
     ids.forEach(id => { if (meta[id] && meta[id].g === gBij[id]) dirty.delete(id); });
     // 3. ophalen wat de anderen deden
     const r = await vraag(null);
@@ -1102,6 +1117,11 @@ async function syncNu() {
     if (kKonNiet && kanDelen("keuring") && teVersturen().length) nogEens = true; // script net bijgewerkt: keuringen meteen sturen
     const opServer = new Set();
     let veranderd = false;
+    if ("rollen" in r) {
+      const was = isMonteur();
+      monteur.rollen = !!r.rollen; monteur.ok = !!r.monteur; store.set("wpbMonteur", monteur);
+      if (was !== isMonteur()) veranderd = true;
+    }
     for (const row of r.rijen || []) {
       if (!LIJST[row.soort]) continue;
       opServer.add(row.id);
@@ -1122,6 +1142,10 @@ async function syncNu() {
         meta[row.id] = { s: row.soort, g: row.gewijzigd };
       }
       veranderd = true;
+    }
+    for (const id of geweigerd) if (!opServer.has(id) && meta[id]) { // geweigerd en niet in de groep: hier weghalen
+      const arr = LIJST[meta[id].s]; if (arr) db[arr] = db[arr].filter(o => o.id !== id);
+      meta[id] = { s: meta[id].s, g: 1, weg: 1 }; veranderd = true;
     }
     // 4. wat hier staat maar nog niet in de groep: alsnog sturen (bv. de eerste keer meedoen)
     for (const soort of Object.keys(LIJST).filter(kanDelen)) for (const o of db[LIJST[soort]]) {
@@ -1213,7 +1237,7 @@ function rowHTML(x, showMachine) {
   const thumb = !f.length ? '<span class="thumb">geen<br>foto</span>'
     : isBeeld(x.thumb) ? `<span class="thumb"><img src="${esc(x.thumb)}" alt="">${more}</span>`
     : `<span class="thumb" data-foto="${esc(f[0])}"><span class="ph">…</span>${more}</span>`;
-  const act = x.status !== "klaar" ? `<button class="btn done" data-act="klaar" data-id="${esc(x.id)}">Klaar</button>` : "";
+  const act = x.status !== "klaar" && magStoring(x).afvinken ? `<button class="btn done" data-act="klaar" data-id="${esc(x.id)}">Klaar</button>` : "";
   const when = x.status === "klaar" ? "klaar, " + ago(x.tKlaar || x.t) : ago(x.t);
   return `<div class="row ${x.prio} ${x.status}">
     <button class="open-detail" data-detail="${esc(x.id)}" aria-label="Storing ${esc(mName(x))} openen"></button>
@@ -1310,6 +1334,8 @@ function renderMachines() {
 
 function render() {
   counts();
+  if (!isMonteur() && view === "machines") view = "meldingen";
+  $("#navMach").textContent = isMonteur() ? "Machines" : "Uren";
   if (mcat !== "Alles" && !(mcat === ARCHIEF ? db.machines.some(m => !actief(m)) : actieveMachines().some(m => catOf(m) === mcat))) mcat = "Alles";
   view === "meldingen" ? renderMeldingen() : renderMachines();
   if (!groepAan()) {
@@ -1383,6 +1409,7 @@ function armed(btn, tekst, doe) {
 
 function setStatus(id, st) {
   const x = db.meldingen.find(m => m.id === id); if (!x) return;
+  if (!magStoring(x).afvinken) { toast("Afvinken kan alleen een monteur, of wie hem meldde"); return; }
   const doIt = () => {
     const n = Object.assign({}, x, { status: st });
     if (st === "klaar") { n.tKlaar = Date.now(); n.klaarDoor = me; }
@@ -1469,11 +1496,14 @@ function detail(id) {
   const x = db.meldingen.find(m => m.id === id); if (!x) return;
   pagina("s:" + id, () => detail(id));
   const other = x.prio === "dringend" ? "tijd" : "dringend";
-  const actions = [];
-  if (x.status !== "klaar") actions.push(`<button class="btn done" data-s="klaar">Klaar</button>`);
-  else actions.push(`<button class="btn" data-s="open">Weer openzetten</button>`);
-  if (x.status !== "klaar") actions.push(`<button class="btn" data-prio="${other}">Naar ${other === "dringend" ? "Dringend" : "Als er tijd is"}</button>`);
-  actions.push(`<button class="btn warn" id="delM">Verwijderen</button>`);
+  const actions = [], mag = magStoring(x);
+  if (mag.afvinken) {
+    if (x.status !== "klaar") actions.push(`<button class="btn done" data-s="klaar">Klaar</button>`);
+    else actions.push(`<button class="btn" data-s="open">Weer openzetten</button>`);
+  }
+  if (x.status !== "klaar" && mag.aanpassen) actions.push(`<button class="btn" data-prio="${other}">Naar ${other === "dringend" ? "Dringend" : "Als er tijd is"}</button>`);
+  actions.push(`<button class="btn" id="aanvul">Aanvullen</button>`);
+  if (mag.weg) actions.push(`<button class="btn warn" id="delM">Verwijderen</button>`);
   const f = x.fotos || [];
   openSheet(`${head(nrVan(x))}
     ${f.length ? `<div class="gallery">${f.map(s => `<div class="gf" data-foto="${esc(s)}"><span class="ph">foto laden…</span></div>`).join("")}</div>` : ""}
@@ -1486,16 +1516,66 @@ function detail(id) {
       ${x.tKlaar ? `<div><span>Klaar</span><span>${fmtDate(x.tKlaar)}${x.klaarDoor ? " door " + esc(x.klaarDoor) : ""}</span></div>` : ""}
     </div>
     <div class="actions">${actions.join("")}</div>
-    ${x.machineId ? `<button class="linkish" data-hist="${esc(x.machineId)}">Alles van deze machine</button>` : ""}`, ov => {
+    ${x.machineId && isMonteur() ? `<button class="linkish" data-hist="${esc(x.machineId)}">Alles van deze machine</button>` : ""}`, ov => {
     ov.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { closeSheet(); setStatus(id, b.dataset.s); });
     ov.querySelectorAll("[data-prio]").forEach(b => b.onclick = () => { wijzig("storing", Object.assign({}, x, { prio: b.dataset.prio })); closeSheet(); render(); toast("Verplaatst"); });
     const h = ov.querySelector("[data-hist]"); h && (h.onclick = () => machineDetail(h.dataset.hist));
-    armed(ov.querySelector("#delM"), "Zeker weten? Tik nog een keer", () => { verwijder("storing", id); closeSheet(); render(); toast("Storing verwijderd"); });
+    const dm = ov.querySelector("#delM");
+    dm && armed(dm, "Zeker weten? Tik nog een keer", () => { verwijder("storing", id); closeSheet(); render(); toast("Storing verwijderd"); });
+    ov.querySelector("#aanvul").onclick = () => aanvullen(id);
+  });
+}
+
+// Iets toevoegen aan een storing die er al staat (iedereen): tekst erachter, foto's erbij. Er gaat nooit iets af.
+function aanvullen(id) {
+  const x = db.meldingen.find(m => m.id === id); if (!x) return;
+  const fotos = [], max = Math.max(0, 2 * MAXFOTO - (x.fotos || []).length);
+  openSheet(`${head("Aanvullen")}
+    <p class="hint" style="margin-top:-8px">${esc(nrVan(x))} · ${esc(x.tekst)}</p>
+    <div class="field"><label for="aTekst">Wat wil je toevoegen?</label><textarea id="aTekst" placeholder="Bijv. 'lekt nu ook rechts'"></textarea></div>
+    ${max ? `<div class="field"><span class="lbl">Foto's erbij</span><div class="fotos" id="aFotos"></div>
+      <input class="vh" id="aCam" type="file" accept="image/*" capture="environment"><input class="vh" id="aGal" type="file" accept="image/*" multiple></div>` : ""}
+    <p class="err" id="err" hidden></p>
+    <button class="btn primary groot" id="aOk">Toevoegen</button>`, ov => {
+    const teken = () => { const el = ov.querySelector("#aFotos"); if (!el) return;
+      el.innerHTML = fotos.map((f, i) => `<div class="fprev"><img src="${f.thumb}" alt="Foto ${i + 1}"><button type="button" data-rm="${i}" aria-label="Foto ${i + 1} weghalen">×</button></div>`).join("") +
+        (fotos.length < max ? `<label class="fbtn" for="aCam"><span><strong>Camera</strong>foto maken</span></label><label class="fbtn" for="aGal"><span><strong>Galerij</strong>foto's kiezen</span></label>` : ""); };
+    teken();
+    const el = ov.querySelector("#aFotos");
+    el && el.addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (b) { fotos.splice(+b.dataset.rm, 1); teken(); } });
+    const add = async e => { for (const f of [...e.target.files].slice(0, max - fotos.length)) { try { fotos.push(Object.assign({ id: nieuwId("f_") }, await maakFoto(f))); } catch (_) { toast("Een foto kon niet geladen worden"); } } e.target.value = ""; teken(); };
+    ["#aCam", "#aGal"].forEach(s => { const i = ov.querySelector(s); i && i.addEventListener("change", add); });
+    ov.querySelector("#aOk").onclick = async () => {
+      const t = ov.querySelector("#aTekst").value.trim(), err = ov.querySelector("#err");
+      if (!t && !fotos.length) { err.textContent = "Schrijf iets of zet er een foto bij."; err.hidden = false; return; }
+      const ids = [];
+      for (const f of fotos) { try { await fotoDb.set(f.id, f.data); fotoMem.set(f.id, f.data); ids.push(f.id); } catch (e) { toast("Een foto kon niet bewaard worden"); } }
+      if (ids.length) store.set("wpbFotoWacht", store.get("wpbFotoWacht", []).concat(ids));
+      const nu = db.meldingen.find(m => m.id === id) || x, n = Object.assign({}, nu);
+      if (t) n.tekst = nu.tekst + "\n+ " + (me || "?") + " (" + fmtDate(Date.now()) + "): " + t;
+      if (ids.length) { n.fotos = (nu.fotos || []).concat(ids); if (!nu.thumb) n.thumb = fotos.find(f => f.id === ids[0]).thumb; }
+      wijzig("storing", n); render(); detail(id); toast("Toegevoegd");
+    };
+  });
+}
+
+// Gewone leden: urenstand doorgeven zonder het tabblad Machines (machine kiezen, dan het gewone urenformulier)
+function urenDoorgeven() {
+  const lijst = actieveMachines().filter(m => m.urenteller).sort(opNr);
+  openSheet(`${head("Urenstand doorgeven")}
+    <div class="field"><label for="uq">Welke machine?</label><input id="uq" type="search" placeholder="Zoek op naam, nummer of kenteken" autocomplete="off">
+      <div class="mpick" id="upick"></div></div>`, ov => {
+    const q = ov.querySelector("#uq"), pick = ov.querySelector("#upick");
+    const teken = () => { const z = q.value.trim().toLowerCase(), l = lijst.filter(m => zoekPast(m, z));
+      pick.innerHTML = l.length ? l.map(m => `<button type="button" data-m="${esc(m.id)}">${esc(m.naam)}<small>${m.nr ? esc(m.nr) + " · " : ""}${m.uren != null ? nf(m.uren) + " uur" : "geen stand"}</small></button>`).join("") : '<p class="empty">Niks gevonden.</p>'; };
+    teken(); q.addEventListener("input", teken);
+    pick.addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) urenForm(b.dataset.m); });
   });
 }
 
 function machineDetail(mid) {
   const m = mach(mid); if (!m) return;
+  if (!isMonteur()) return closeSheet(); // alleen monteurs
   pagina("m:" + mid, () => machineDetail(mid));
   const ms = db.meldingen.filter(x => x.machineId === mid);
   const yr = new Date().getFullYear();
@@ -1658,7 +1738,7 @@ function urenForm(mid) {
       if (u == null) { err.textContent = "Vul een getal in."; err.hidden = false; return; }
       if (m.uren != null && u < m.uren && !gewaarschuwd) { gewaarschuwd = true; err.textContent = `Dat is lager dan de laatst bekende stand (${nf(m.uren)}). Klopt het? Tik nog een keer op Opslaan om toch te bewaren.`; err.hidden = false; return; }
       if (waarschuwEenKeer(err, urenRaar(m, u), u)) return;
-      wijzig("machine", Object.assign({}, m, { uren: u, urenT: Date.now() })); render(); machineDetail(mid); toast("Urenstand bijgewerkt");
+      wijzig("machine", Object.assign({}, m, { uren: u, urenT: Date.now() })); render(); isMonteur() ? machineDetail(mid) : closeSheet(); toast("Urenstand bijgewerkt");
     };
   });
 }
@@ -2107,6 +2187,8 @@ function instellingen(daarna) {
     <p class="hint">Met de groep ziet iedereen dezelfde storingen, machines en onderhoud. Zonder groep blijft alles op deze telefoon.</p>
     <label class="check"><input id="gAan" type="checkbox" ${groep.aan ? "checked" : ""}> Meedoen met de groep</label>
     <div class="field"><label for="gCode">Groepscode</label><input id="gCode" type="text" value="${esc(groep.code)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <div class="field"><label for="gMont">Monteurscode <span>(alleen voor monteurs)</span></label><input id="gMont" type="text" value="${esc(monteur.code)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    ${groepAan() && monteur.rollen ? `<p class="hint">${monteur.ok ? "Je bent monteur: je kunt alles." : "Gewoon lid: storingen melden en aanvullen, je eigen storing afvinken en urenstanden doorgeven."}</p>` : ""}
     ${GROEP_URL_VAST ? "" : `<div class="field"><label for="gUrl">Web-app-URL <span>(van het Google-script, eindigt op /exec)</span></label><input id="gUrl" type="url" value="${esc(store.get("wpbGroepUrl", ""))}" autocomplete="off" spellcheck="false"></div>`}
     <p class="err" id="err" hidden></p>
     <div class="actions"><button class="btn primary groot" id="sOk">Opslaan</button>${groepAan() ? '<button class="btn" id="sNu">Nu bijwerken</button>' : ""}</div>
@@ -2124,6 +2206,8 @@ function instellingen(daarna) {
       const codeAnders = code !== groep.code;
       me = naam; store.set("wpbNaam", me); setWho();
       groep = { code, aan }; store.set("wpbGroep", groep);
+      const mc = ov.querySelector("#gMont").value.trim();
+      if (mc !== monteur.code) { monteur.code = mc; store.set("wpbMonteur", monteur); }
       if (codeAnders) { sync.laatst = 0; sync.fout = ""; if (push.aan) pushConfig(false); }
       closeSheet(); toast("Opgeslagen"); statusTekst();
       if (groepAan()) syncNu();
@@ -2168,7 +2252,7 @@ $("#view").addEventListener("click", e => {
 });
 $("#fab").onclick = () => newMelding();
 $("#navMeld").onclick = () => { view = "meldingen"; render(); window.scrollTo(0, 0); };
-$("#navMach").onclick = () => { view = "machines"; render(); window.scrollTo(0, 0); };
+$("#navMach").onclick = () => { if (!isMonteur()) return urenDoorgeven(); view = "machines"; render(); window.scrollTo(0, 0); };
 $("#mzoek").addEventListener("input", () => { render(); window.scrollTo(0, 0); });
 $("#mzoek").addEventListener("keydown", e => {
   if (e.key === "Escape") { e.target.value = ""; render(); }

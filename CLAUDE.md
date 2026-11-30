@@ -6,7 +6,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Taal in de app: Nederlands, komma als decimaalteken, informeel en kort.
 - Opslag: localStorage wordt gedeeld met de Perceelkaart en de Zaaihulp (zelfde github.io-domein). Alleen sleutels die
   met "wpb" beginnen: wpbData ({machines, meldingen, onderhoud, keuringen, meta, dirty}), wpbNaam, wpbGroep ({code, aan}),
-  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat), wpbLijst (machinelijst ingelezen), wpbPush
+  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen}: monteurscode en laatste antwoord van het script), wpbPush
   ({aan, dringend, keuring, schatting (onderhoudsmelding met geschatte urenstand, standaard aan), dagen ("1234567", 1 = ma), endpoint, vapid, t}). Verander bestaande
   sleutels niet. Foto's (1600 px, jpeg 0,8, data-URL) staan in IndexedDB: database "werkplaatsbord", store "fotos", sleutel = foto-id (f_...).
   Een storing heeft ook thumb: mini-voorbeeld (200 px) van de eerste foto, voor de lijst; alleen tonen als isBeeld().
@@ -42,6 +42,10 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   Blad telefoons heeft ook dagen, laatste push, uur en schatting (ja/nee; dagelijks() maakt bij verschil twee berichten met variant met/zonder) (tijd van de dagelijkse melding; trigger elk uur, scripteigenschap
   ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger): geen push op een vrije dag; dagelijks() pusht elke telefoon die vandaag aan
   staat en nog berichten heeft van na zijn laatste push (dus ook wat er op zijn vrije dagen gebeurde).
+- Rollen: scripteigenschap MONTEURSCODE (leeg = iedereen monteur). Gewone leden (isMonteur() false): geen tabblad Machines
+  (knop wordt "Uren": urenDoorgeven), storingen melden, aanvullen (tekst erachter, foto's erbij), eigen storing afvinken,
+  eigen storing het eerste uur aanpassen/weghalen (magStoring). Het script controleert het ook (magLid_) en geeft
+  geweigerd: [ids] terug; de app zet die terug naar wat in de groep staat. GET geeft rollen en monteur.
 - Uitnodiging: installeren.html?groep=<code> zet wpbGroepUitnodiging; de app pakt die op bij starten,
   visibilitychange en het storage-event. De app zelf met ?groep=<code> werkt ook.
 - Urenstand is een momentopname: urenDatum(m) (urenT of afgeleid). Is die ouder dan een week, dan rekent ohStatus met een
