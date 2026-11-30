@@ -301,7 +301,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 59; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 60; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1078,7 +1078,10 @@ async function syncNu() {
       }
       wacht = store.get("wpbFotoWacht", []).filter(x => x !== fid); store.set("wpbFotoWacht", wacht);
     }
-    // 2. eigen wijzigingen versturen
+    // 2. eigen wijzigingen versturen. Nog nooit met de groep bijgewerkt (nieuwe telefoon, of eerst zonder groep gebruikt)?
+    //    Dan is alles van hier oud nieuws: g = 2, zodat wat al in de groep staat wint. Anders zette zo'n telefoon de
+    //    startmachines (zonder urenstand) over de echte gegevens heen, omdat de machinelijst hier al "nieuw" was gemaakt.
+    if (!store.get("wpbLaatst", 0)) for (const id of dirty) if (meta[id]) meta[id].g = Math.min(meta[id].g, 2);
     const ids = teVersturen(), gBij = {}, stuur = [];
     ids.forEach(id => { const r = rijVan(id); if (r) { stuur.push(r); gBij[id] = r.gewijzigd; } else dirty.delete(id); });
     for (let i = 0; i < stuur.length; i += 60) {
