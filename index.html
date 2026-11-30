@@ -298,7 +298,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 56; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 57; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -828,13 +828,8 @@ async function syncNu() {
       } else {
         let o; try { o = JSON.parse(row.data); } catch (e) { continue; }
         if (!o || o.id !== row.id) continue;
-        // Weghalen is blijvend: een wijziging van een telefoon die het weghalen nog niet wist brengt hem niet terug.
-        // Alleen een bewuste terugzet (terug-stempel van na het weghalen) telt. Anders: weghalen opnieuw doorgeven.
-        const lm = meta[row.id];
-        if (lm && lm.weg && !(o.terug && o.terug > lm.g)) {
-          meta[row.id] = { s: row.soort, g: Math.max(Date.now(), row.gewijzigd + 1), weg: 1 }; dirty.add(row.id); nogEens = true;
-          continue;
-        }
+        // (De regel "weghalen is blijvend" van versie 54 is eruit: die haalde ook machines weg die met de hand in de
+        //  sheet waren teruggezet. Nieuwste wijziging wint weer, ook bij terugzetten.)
         const i = db[arr].findIndex(x => x.id === row.id);
         if (i < 0) db[arr].push(o); else db[arr][i] = o;
         meta[row.id] = { s: row.soort, g: row.gewijzigd };
