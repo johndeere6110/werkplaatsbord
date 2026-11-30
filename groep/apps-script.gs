@@ -214,6 +214,63 @@ function terugzetten() {
   Logger.log(log.length ? log.join('\n') : 'Niks gevonden om terug te zetten.');
 }
 function keuringenTerugzetten() { terugzetten(); } // oude naam: doet hetzelfde
+
+// Herstel 30-11 (2): een nieuwe telefoon zette om 10:40 zijn eigen startgegevens over die van de werkplaats heen
+// (urenstanden uit Excel, standaardnamen, weggehaalde machines terug). Vergeleken met de versie van 29-11 avond.
+// Per veld alleen als er nog precies de overschreven waarde staat: wat iemand daarna zelf aanpaste blijft staan.
+function overschrevenTerugzetten() {
+  const IV0 = { uren: null, maanden: null }, IV500 = { uren: 500, maanden: 12 };
+  const ZET = [ // [id, veld, wat er nu (overschreven) staat, wat er stond]
+    ['v8', 'uren', 7789, 8120], ['v8', 'urenT', 1796032229934, 1795865515068],
+    ['v9', 'uren', 8193, 9091], ['v9', 'urenT', 1772362800000, 1795855468913],
+    ['v10', 'uren', 6275, 7241], ['v10', 'urenT', 1769943600000, 1795865434262], ['v10', 'naam', 'Valtra N175', 'Valtra N174'],
+    ['v14', 'uren', 18791, 18853], ['v14', 'urenT', 1791885600000, 1795855468948], ['v14', 'naam', 'John Deere 6140', 'John Deere 6140R'],
+    ['v16', 'uren', 3738, 3820], ['v16', 'urenT', 1791972000000, 1795845887213],
+    ['v6', 'naam', 'Doosan rupskraan', 'Doosan rups (Pieter)'],
+    ['v13', 'naam', 'New Holland T7070', 'New Holland T7030'],
+    ['n0709', 'uren', 5166, 5225], ['n0709', 'urenT', 1791972000000, 1795855468928], // T214 Stephan stond op v11
+    ['n1100', 'uren', 5157, 5600], ['n1100', 'urenT', 1786442400000, 1795846834867],
+    ['n1219', 'uren', null, 367], ['n1219', 'urenT', null, 1795855469017],
+    ['n0200', 'naam', 'Balenpers New Holland 8090', 'Balenpers New Holland BB9080'], ['n0200', 'model', 'New Holland 8090', 'New Holland BB9080'],
+    ['n0200', 'kenteken', '', 'LBK-68-N'], ['n0200', 'bouwjaar', '', '2010'],
+    ['n0313', 'archief', null, '2026-11-27'], ['n0313', 'interval', IV500, IV0],
+    ['n0316', 'urenteller', true, false], ['n0316', 'interval', IV500, IV0],
+    ['n1425', 'urenteller', true, false], ['n1425', 'interval', IV500, IV0],
+    ['n0101', 'naam', 'Spitmachine Selevatici', 'Spitmachine Selvatici'], ['n0101', 'model', 'Selevatici', 'Selvatici'],
+    ['n0102', 'naam', 'Greppelfrees Maletti', 'Greppelfrees Schouten Ridder'],
+    ['n0304', 'naam', 'Maaikorf Herder (3m) ew140', 'Maaikorf Herder 4,30 m John Deere'], ['n0304', 'model', 'Herder (3m) ew140', 'Herder'],
+    ['n0305', 'naam', 'Maaikorf Herder (4,3m) 215', 'Maaikorf Herder 4,30 m Peter'],
+    ['n0402', 'model', 'Zunhammer MIKE 15,5 PU', 'Zunhammer MKE 15,5 PU']
+  ];
+  // 27-11 bewust weggehaald (0217 = dubbel met 0206, 0401), door de nieuwe telefoon teruggekomen; 0703 staat al als v11 in Ingeruild
+  const WEG = ['n0217', 'n0401', 'n0703'];
+  const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), nu = Date.now(), log = [], per = {};
+  ZET.forEach(function (z) { (per[z[0]] = per[z[0]] || []).push(z); });
+  const gelijk = function (a, b) { return JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b); };
+  for (let i = 1; i < v.length; i++) {
+    const id = String(v[i][0]), weg = String(v[i][6]).trim();
+    let d; try { d = JSON.parse(String(v[i][7])); } catch (x) { continue; }
+    if (per[id] && !weg) {
+      const gedaan = [];
+      per[id].forEach(function (z) {
+        if (gelijk(d[z[1]], z[3])) return;                                   // staat al goed
+        if (!gelijk(d[z[1]], z[2])) { log.push('Overgeslagen (intussen aangepast): ' + id + ' ' + z[1] + ' = ' + JSON.stringify(d[z[1]])); return; }
+        d[z[1]] = z[3]; gedaan.push(z[1] + ' ' + JSON.stringify(z[3]));
+      });
+      if (gedaan.length) {
+        d.terug = nu;
+        sh.getRange(i + 1, 1, 1, KOP.length).setValues([[v[i][0], v[i][1], String(v[i][2]), String(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)]]);
+        log.push('Teruggezet ' + (d.nr ? d.nr + ' ' : '') + d.naam + ': ' + gedaan.join(', '));
+      }
+    }
+    if (String(v[i][1]) === 'machine' && WEG.indexOf(id) >= 0 && !weg) {
+      sh.getRange(i + 1, 5, 1, 3).setValues([[nu + i, new Date(), 'verwijderd']]);
+      log.push('Weer weggehaald: ' + (d.nr ? d.nr + ' ' : '') + d.naam);
+    }
+  }
+  overzicht_();
+  Logger.log(log.length ? log.join('\n') : 'Niks gevonden om terug te zetten.');
+}
 function fotosOpruimen() {
   const v = blad_(BLAD, KOP).getDataRange().getValues(), nodig = {};
   for (let i = 1; i < v.length; i++) {
