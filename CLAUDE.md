@@ -54,7 +54,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Gebruik geen alert(), confirm() of prompt(); bevestigen met armed() (twee keer tikken) en foutteksten in het venster.
 - Bij elke wijziging: verhoog VERSIE in index.html én CACHE in sw.js (werkplaatsbord-v1 -> v2), anders krijgen
   geïnstalleerde apps de update niet. Cachenamen beginnen met "werkplaatsbord-": de service worker ruimt alleen die op.
-- Eén tabblad tegelijk per browser (BroadcastChannel "wpb-tab"): een tweede tabblad toont "Hier verder"; het stilgezette
+- Eén tabblad tegelijk per browser (BroadcastChannel "wpb-tab"): een zichtbaar geopend nieuw venster neemt het meteen over (het oude toont "Hier verder"); op de achtergrond geladen vraagt het eerst; het stilgezette
   tabblad (tabActief = false) slaat niets op en synct niet.
 - versieCheck(): de app leest het nummer uit sw.js (werkplaatsbord-v<n>) en herlaadt zelf als dat hoger is dan VERSIE
   (bij terugkomen, elke 5 min). VERSIE en het CACHE-nummer moeten dus altijd gelijk zijn.
