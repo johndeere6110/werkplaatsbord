@@ -62,6 +62,7 @@ function magLid_(r, oud) {
       if (k === 'tekst') return String(d.tekst || '').indexOf(String(o.tekst || '')) === 0;   // alleen erachter
       if (k === 'fotos') return Array.isArray(d.fotos) && (o.fotos || []).every(function (f) { return d.fotos.indexOf(f) >= 0; });
       if (k === 'thumb') return !o.thumb;
+      if (k === 'aanvul') return Array.isArray(d.aanvul) && (o.aanvul || []).every(function (a) { return d.aanvul.some(function (b) { return b.t === a.t && b.door === a.door; }); });
       if (k === 'status' || k === 'tKlaar' || k === 'klaarDoor') return eigen;                  // eigen storing afvinken
       return false;
     });
@@ -71,6 +72,17 @@ function magLid_(r, oud) {
     return sleutels().every(function (k) { return k === 'uren' || k === 'urenT' || k === 'terug' || gelijk(o[k], d[k]); });
   }
   return false;                                                 // onderhoud, keuringen: alleen monteurs
+}
+// Wat in bron staat aan aanvullingen en foto's, maar nog niet in doel: erbij zetten. Geeft true als doel veranderde.
+function voegSamen_(bron, doel) {
+  let anders = false;
+  const zelfde = function (a, b) { return a.t === b.t && a.door === b.door; };
+  const mis = (bron.aanvul || []).filter(function (a) { return !(doel.aanvul || []).some(function (b) { return zelfde(a, b); }); });
+  if (mis.length) { doel.aanvul = (doel.aanvul || []).concat(mis).sort(function (a, b) { return a.t - b.t; }); anders = true; }
+  const f = (bron.fotos || []).filter(function (x) { return (doel.fotos || []).indexOf(x) < 0; });
+  if (f.length) { doel.fotos = (doel.fotos || []).concat(f); anders = true; }
+  if (!doel.thumb && bron.thumb) { doel.thumb = bron.thumb; anders = true; }
+  return anders;
 }
 function antwoord_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -125,8 +137,16 @@ function doPost(e) {
       const oud = n ? v[n - 1] : (inNieuw[id] != null ? nieuw[inNieuw[id]] : null);
       const oudG = oud ? Number(oud[4]) || 0 : 0;
       const oudWeg = oud ? String(oud[6]).trim() : '';
-      const g = Number(r.gewijzigd) || Date.now();
-      if (oud && g < oudG) return;                        // er staat al iets nieuwers
+      let g = Number(r.gewijzigd) || Date.now();
+      // Storing: aanvullingen en foto's gaan nooit verloren. Schreven twee telefoons tegelijk, dan komt wat de ander
+      // erbij zette er alsnog bij (met een nieuwere tijd, zodat iedereen de samengevoegde versie krijgt).
+      const isSt = r.soort === 'storing' && !r.weg && r.data && oud && !String(oud[6]).trim();
+      let od = null; if (isSt) { try { od = JSON.parse(String(oud[7])); } catch (x) { od = null; } }
+      if (oud && g < oudG) {                              // er staat al iets nieuwers
+        if (od && voegSamen_(r.data, od)) zet(n, id, [oud[0], oud[1], oud[2], oud[3], oudG + 1, new Date(), '', JSON.stringify(od).slice(0, 49000)]);
+        return;
+      }
+      if (od && voegSamen_(od, r.data)) g = Math.max(g, oudG) + 1;
       if (!isMonteur && !magLid_(r, oud)) { geweigerd.push(id); return; } // mag een gewoon lid niet
       const d = r.data || {};
       if (!oud && !r.weg && r.soort === 'storing' && d.prio === 'dringend' && d.status !== 'klaar' && Number(d.t) > Date.now() - DAG) dringend.push(d);

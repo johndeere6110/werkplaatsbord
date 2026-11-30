@@ -168,6 +168,7 @@ h1 img{width:28px;height:28px;border-radius:7px}
 .sheet{background:var(--bg);width:100%;max-width:560px;max-height:92%;overflow:auto;overscroll-behavior:contain;border-radius:16px 16px 0 0;padding:16px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:grid;gap:14px}
 .sheet-h{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .sheet h2{font-weight:600;font-size:1.25rem;margin:0;line-height:1.25;text-wrap:balance}
+.sheet .aanv{margin:8px 0 0;padding:8px 10px;background:var(--surface-2);border-radius:9px;overflow-wrap:anywhere;white-space:pre-line}
 .sheet .grote{margin:0;font-size:1.05rem;font-weight:500;overflow-wrap:anywhere;white-space:pre-line}
 .x{border:0;background:var(--surface-2);border-radius:999px;width:38px;height:38px;font-size:1.15rem;line-height:1;flex:none;color:var(--muted)}
 .field{display:grid;gap:6px}
@@ -302,7 +303,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 66; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 67; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -469,6 +470,10 @@ const LIJST_ARCHIEF = { "0703": "ingeruild", "0706": "ingeruild", "0710": "inger
 const STANDAARD_IV = { uren: 500, maanden: 12 }; // nieuwe machines met urenteller en de eenmalige aanvulling (lijst 12)
 function lijstInlezen() {
   if (store.get("wpbLijst", 0) >= LIJST_VERSIE) return false;
+  // Nieuwe telefoon bij een groep die al bestaat: de andere telefoons hebben alle eenmalige aanpassingen al gedaan.
+  // Dan alleen toevoegen wat ontbreekt en niks aanpassen wat er staat (anders draait hij bewuste wijzigingen terug,
+  // bv. een weggehaald interval of een leeggemaakte info).
+  const alleenToevoegen = groepAan() && store.get("wpbLijst", 0) === 0 && Object.keys(meta).some(id => /^n\d/.test(id));
   const kent = k => String(k || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   const metNr = new Set(db.machines.map(m => m.nr).filter(Boolean));
   let veranderd = false;
@@ -480,6 +485,7 @@ function lijstInlezen() {
       || MACHINELIJST.find(r => !metNr.has(r[0]) && r[1].toLowerCase() === naam);
     if (!r) continue;
     metNr.add(r[0]);
+    if (alleenToevoegen) continue; // wel onthouden dat dit nummer bestaat, niks aan veranderen
     const n = Object.assign({}, m, { nr: r[0], model: m.model || r[4], bouwjaar: m.bouwjaar || r[5], kenteken: m.kenteken || r[2] });
     if (groepAan()) wijzig("machine", n); // net bijgewerkt met de groep: deze wijziging mag winnen
     else { db.machines[db.machines.findIndex(x => x.id === m.id)] = n; if (!meta[m.id]) meta[m.id] = { s: "machine", g: 1 }; }
@@ -488,11 +494,13 @@ function lijstInlezen() {
   for (const r of MACHINELIJST) {
     const id = "n" + r[0];
     if (metNr.has(r[0]) || meta[id] || db.machines.some(m => m.id === id) || LIJST_ARCHIEF[r[0]]) continue; // bestaat al, is weggehaald, of hoort in het archief
-    db.machines.push({ id, nr: r[0], naam: r[1], kenteken: r[2], type: r[3], model: r[4], bouwjaar: r[5], cat: CATS[r[6]], urenteller: !!r[7], uren: null, interval: {} });
+    const auto = CATS[r[6]] === "Auto's", ut = !!r[7] || auto; // auto's: kilometerteller; urenteller: standaard interval
+    db.machines.push({ id, nr: r[0], naam: r[1], kenteken: r[2], type: r[3], model: r[4], bouwjaar: r[5], cat: CATS[r[6]], urenteller: ut, km: auto, uren: null, interval: ut && !auto ? Object.assign({}, STANDAARD_IV) : {} });
     meta[id] = { s: "machine", g: 1 };
     if (groepAan()) dirty.add(id);
     veranderd = true;
   }
+  if (alleenToevoegen) { store.set("wpbLijst", LIJST_VERSIE); if (veranderd) { bewaar(); planSync(); } return veranderd; }
   for (const [nr, voor] of Object.entries(LIJST_TERUG)) {
     const id = "n" + nr, r = MACHINELIJST.find(x => x[0] === nr), mt = meta[id];
     if (!r || db.machines.some(m => m.nr === nr) || !mt || !mt.weg || mt.g > voor) continue;
@@ -554,6 +562,8 @@ function zetLokaal(soort, obj) { // met groep: gewoon wijzigen; zonder groep: ni
 async function excelInlezen() {
   if (excelBezig || store.get("wpbExcel", 0) >= EXCEL_VERSIE) return false;
   excelBezig = true;
+  // Nieuwe telefoon bij een groep waar de Excel al in staat: alleen ontbrekende regels, geen machinegegevens of urenstanden aanpassen
+  const alleenToevoegen = groepAan() && store.get("wpbExcel", 0) === 0 && Object.keys(meta).some(id => id.startsWith("ox"));
   try {
     const res = await fetch("excel-import.json", { cache: "no-store" });
     if (!res.ok) return false;
@@ -574,7 +584,7 @@ async function excelInlezen() {
       db.onderhoud.push(o); meta[r.id] = { s: "onderhoud", g: 1 }; if (groepAan()) dirty.add(r.id); n++;
       if (r.uren && r.soort !== "jaarcontrole" && (!laatste[m.id] || t > laatste[m.id].t)) laatste[m.id] = { t, uren: r.uren };
     }
-    for (const [k, g] of Object.entries(d.gegevens || {})) {
+    if (!alleenToevoegen) for (const [k, g] of Object.entries(d.gegevens || {})) {
       const m = mVan(k); if (!m) continue;
       const bij = {};
       if (g.chassis && !m.chassis) bij.chassis = g.chassis;
@@ -582,7 +592,7 @@ async function excelInlezen() {
       if (Object.keys(bij).length) zetLokaal("machine", Object.assign({}, m, bij));
     }
     // urenstand = die van de nieuwste regel met uren uit Excel, als die hoger is (niet bij 1104: daar is Excel teller + 370)
-    for (const [mid, l] of Object.entries(laatste)) {
+    if (!alleenToevoegen) for (const [mid, l] of Object.entries(laatste)) {
       const m = mach(mid);
       if (m && m.urenteller && m.nr !== "1104" && (m.uren == null || l.uren > m.uren)) zetLokaal("machine", Object.assign({}, m, { uren: l.uren, urenT: l.t }));
     }
@@ -617,6 +627,8 @@ const KSOORTEN = ["APK", "Beurt", "Keuring", "Kraankeuring", "Hijsmiddelen", "NE
 // Teller in uren (standaard) of in kilometers (m.km, bv. auto's). De stand staat altijd in m.uren / o.uren / x.uren;
 // alleen de woorden en de controles verschillen.
 const isKm = m => !!(m && m.km);
+// Storingtekst met de aanvullingen erachter (voor export, PDF)
+const stTekst = (x, sep = "\n") => [x.tekst, ...(x.aanvul || []).map(a => `+ ${a.door} (${csvDatum(a.t)}): ${a.tekst}`)].join(sep);
 const eh = m => isKm(m) ? "km" : "uur";
 const ehK = m => isKm(m) ? "km" : "u";
 const standNaam = m => isKm(m) ? "kilometerstand" : "urenstand";
@@ -635,7 +647,7 @@ const keuringenVan = mid => db.keuringen.filter(k => k.machineId === mid).sort((
 const kVerloopt = ms => { const ids = new Set(ms.map(m => m.id)); return db.keuringen.filter(k => ids.has(k.machineId)).map(k => ({ k, s: kStatus(k) })).filter(o => o.s.lvl !== "ok").sort((a, b) => a.k.tot - b.k.tot); };
 const addMonths = (ts, n) => { const d = new Date(ts); d.setMonth(d.getMonth() + n); return d.getTime(); };
 // "Laatste beurt invullen": alleen machines met een urenteller of een interval (niet elke kraanbak of kettingzaag)
-const beurtNodig = m => !!(m.urenteller || (m.interval && (m.interval.uren || m.interval.maanden))) && !lastOh(m.id);
+const beurtNodig = m => !!((m.urenteller && !isKm(m)) || (m.interval && (m.interval.uren || m.interval.maanden))) && !lastOh(m.id); // auto's alleen met een interval
 // Onderhoud: soort leeg = beurt, "controle" (jaarcontrole), "reparatie" (telt niet als beurt)
 const OHSOORT = { "": "Onderhoud", controle: "Controle", reparatie: "Reparatie" };
 const lastOh = mid => db.onderhoud.filter(o => o.machineId === mid && o.soort !== "reparatie").sort((a, b) => b.t - a.t)[0];
@@ -1019,6 +1031,7 @@ function rowHTML(x, showMachine) {
         ${x.status === "klaar" ? `<span class="chip klaar">Klaar${x.klaarDoor ? " · " + esc(x.klaarDoor) : ""}</span>` : ""}
         ${old ? '<span class="chip oud">' + Math.floor((Date.now() - x.t) / DAY) + " dagen open</span>" : ""}
         <span>door ${esc(x.door)}${showMachine ? "" : " · " + when}</span>
+        ${(x.aanvul || []).length ? `<span>+${x.aanvul.length} aangevuld</span>` : ""}
       </div>
       ${act ? `<div class="actions">${act}</div>` : ""}
     </div></div>`;
@@ -1038,11 +1051,11 @@ function renderMeldingen() {
   $("#view").innerHTML = `<div class="list">${arr.length ? arr.map(g => {
     const m = g.k.startsWith("vrij:") ? null : mach(g.k);
     const naam = esc(mName(g.list[0])), n = g.list.length, kop = nrVan(g.list[0]);
-    if (n === 1) return `<section class="group"><button class="ghead" ${m ? `data-mach="${esc(m.id)}"` : "disabled"}><span class="mname">${kop}</span></button>${rowHTML(g.list[0], false)}</section>`;
+    if (n === 1) return `<section class="group"><button class="ghead" ${m && isMonteur() ? `data-mach="${esc(m.id)}"` : "disabled"}><span class="mname">${kop}</span></button>${rowHTML(g.list[0], false)}</section>`;
     const open = openGroups.has(g.k), kk = esc(g.k);
     const hd = `<button class="ghead" data-toggle="${kk}" aria-expanded="${open}"><span class="mname">${kop}</span><span class="right"><span class="gcount">${n} storingen</span><span class="chev" aria-hidden="true">▾</span></span></button>`;
     const body = open
-      ? g.list.map(x => rowHTML(x, false)).join("") + (m ? `<button class="gfoot" data-mach="${esc(m.id)}">Alles van ${naam} ›</button>` : "")
+      ? g.list.map(x => rowHTML(x, false)).join("") + (m && isMonteur() ? `<button class="gfoot" data-mach="${esc(m.id)}">Alles van ${naam} ›</button>` : "")
       : `<button class="gsum" data-toggle="${kk}" aria-label="Open ${n} storingen van ${naam}">${g.list.slice(0, 3).map(x => `<span class="gl">${esc(x.tekst)}</span>`).join("")}<span class="gmore">${n > 3 ? `En nog ${n - 3} meer. Tik om alles te zien` : "Tik om te openen"}</span></button>`;
     return `<section class="group${open ? " is-open" : ""}">${hd}${body}</section>`;
   }).join("") : `<p class="empty">${empty}</p>`}</div>`;
@@ -1278,6 +1291,7 @@ function detail(id) {
   openSheet(`${head(nrVan(x))}
     ${f.length ? `<div class="gallery">${f.map(s => `<div class="gf" data-foto="${esc(s)}"><span class="ph">foto laden…</span></div>`).join("")}</div>` : ""}
     <p class="grote">${esc(x.tekst)}</p>
+    ${(x.aanvul || []).map(a => `<p class="aanv"><b>+ ${esc(a.door)}</b> · ${fmtDate(a.t)}<br>${esc(a.tekst)}</p>`).join("")}
     <div class="kv">
       <div><span>Status</span><span class="chip ${x.status === "klaar" ? "klaar" : "open"}">${STAT[x.status] || "Open"}</span></div>
       <div><span>Hoe dringend</span><span class="chip ${x.prio === "dringend" ? "dringend" : "open"}">${x.prio === "dringend" ? "Dringend" : "Als er tijd is"}</span></div>
@@ -1322,7 +1336,8 @@ function aanvullen(id) {
       for (const f of fotos) { try { await fotoDb.set(f.id, f.data); fotoMem.set(f.id, f.data); ids.push(f.id); } catch (e) { toast("Een foto kon niet bewaard worden"); } }
       if (ids.length) store.set("wpbFotoWacht", store.get("wpbFotoWacht", []).concat(ids));
       const nu = db.meldingen.find(m => m.id === id) || x, n = Object.assign({}, nu);
-      if (t) n.tekst = nu.tekst + "\n+ " + (me || "?") + " (" + fmtDate(Date.now()) + "): " + t;
+      // Aanvullingen als losse regels: komen er twee tegelijk binnen, dan voegt het script ze samen (er gaat niks verloren)
+      if (t) n.aanvul = (nu.aanvul || []).concat({ t: Date.now(), door: me || "?", tekst: t });
       if (ids.length) { n.fotos = (nu.fotos || []).concat(ids); if (!nu.thumb) n.thumb = fotos.find(f => f.id === ids[0]).thumb; }
       wijzig("storing", n); render(); detail(id); toast("Toegevoegd");
     };
@@ -1793,13 +1808,13 @@ const csvCel = v => {
 };
 const csvSleutel = info => (info[0] || "~") + " " + info[1]; // nummer, dan naam
 function csvRegels(mid) {
-  const kop = ["Nr", "Machine", "Categorie", "Soort", "Kenteken", "Chassisnummer", "Datum", "Wat", "Omschrijving", "Urenstand", "Door", "Status", "Hoe dringend", "Opgelost op", "Opgelost door"];
+  const kop = ["Nr", "Machine", "Categorie", "Soort", "Kenteken", "Chassisnummer", "Datum", "Wat", "Omschrijving", "Uren-/kilometerstand", "Door", "Status", "Hoe dringend", "Opgelost op", "Opgelost door"];
   const rij = [];
   const mInfo = x => { const m = x.machineId ? mach(x.machineId) : null; return m ? [m.nr || "", m.naam, catOf(m), m.type || "", m.kenteken || "", m.chassis || ""] : ["", mName(x), "Overig", "", "", ""]; };
   db.onderhoud.filter(o => !mid || o.machineId === mid).forEach(o => rij.push({ n: csvSleutel(mInfo(o)), t: o.t, c: [...mInfo(o), csvDatum(o.t), OHSOORT[o.soort || ""], o.wat, o.uren ?? "", o.door, "Gedaan", "", "", ""] }));
   db.meldingen.filter(x => !mid || x.machineId === mid).forEach(x => {
     const klaar = x.status === "klaar";
-    rij.push({ n: csvSleutel(mInfo(x)), t: x.t, c: [...mInfo(x), csvDatum(x.t), "Storing", x.tekst, x.uren ?? "", x.door, klaar ? "Opgelost" : "Nog open", x.prio === "dringend" ? "Dringend" : "Als er tijd is", klaar && x.tKlaar ? csvDatum(x.tKlaar) : "", klaar ? x.klaarDoor || "" : ""] });
+    rij.push({ n: csvSleutel(mInfo(x)), t: x.t, c: [...mInfo(x), csvDatum(x.t), "Storing", stTekst(x), x.uren ?? "", x.door, klaar ? "Opgelost" : "Nog open", x.prio === "dringend" ? "Dringend" : "Als er tijd is", klaar && x.tKlaar ? csvDatum(x.tKlaar) : "", klaar ? x.klaarDoor || "" : ""] });
   });
   db.keuringen.filter(k => !mid || k.machineId === mid).forEach(k => {
     const info = mInfo(k), regels = (k.hist || []).length ? k.hist : [{ t: 0, tot: k.tot, door: "", opm: "" }];
@@ -1839,7 +1854,7 @@ function prMachine(m, nu) {
     `<tr><td class="nw">${csvDatum(o.t)}</td>${m.urenteller ? `<td class="r">${o.uren != null ? nf(o.uren) : ""}</td>` : ""}<td class="nw">${OHSOORT[o.soort || ""]}</td><td>${esc(o.wat)}</td><td>${esc(o.door)}</td></tr>`).join("")}</tbody></table>` : '<p class="pr-leeg">Nog geen onderhoud vastgelegd.</p>';
   const stT = st.length ? `<table><thead><tr><th>Gemeld</th><th>Storing</th><th>Door</th><th>Status</th><th>Opgelost</th></tr></thead><tbody>${st.map(x => {
     const k = x.status === "klaar";
-    return `<tr><td class="nw">${csvDatum(x.t)}${x.uren != null ? "<br>" + nf(x.uren) + " " + ehK(m) : ""}</td><td>${esc(x.tekst)}${x.prio === "dringend" && !k ? " <b>(dringend)</b>" : ""}</td><td>${esc(x.door)}</td><td class="nw">${k ? "Opgelost" : "<b>Nog open</b>"}</td><td class="nw">${k ? (x.tKlaar ? csvDatum(x.tKlaar) : "") + (x.klaarDoor ? "<br>" + esc(x.klaarDoor) : "") : ""}</td></tr>`;
+    return `<tr><td class="nw">${csvDatum(x.t)}${x.uren != null ? "<br>" + nf(x.uren) + " " + ehK(m) : ""}</td><td>${esc(stTekst(x)).replace(/\n/g, "<br>")}${x.prio === "dringend" && !k ? " <b>(dringend)</b>" : ""}</td><td>${esc(x.door)}</td><td class="nw">${k ? "Opgelost" : "<b>Nog open</b>"}</td><td class="nw">${k ? (x.tKlaar ? csvDatum(x.tKlaar) : "") + (x.klaarDoor ? "<br>" + esc(x.klaarDoor) : "") : ""}</td></tr>`;
   }).join("")}</tbody></table>` : '<p class="pr-leeg">Geen storingen gemeld.</p>';
   return `<section class="pr-pag"><h1>${m.nr ? esc(m.nr) + " · " : ""}${esc(m.naam)}</h1><p class="pr-sub">${esc([m.type, catOf(m), m.model].filter(Boolean).join(" · "))}</p>
     <dl class="pr-kv">
@@ -1865,9 +1880,9 @@ function afdrukken(mid) {
     const vrij = db.meldingen.filter(x => !x.machineId).sort((a, b) => b.t - a.t);
     // Zelfde lijst als "Onderhoud aan de beurt" in de app: eerst te laat, dan binnenkort
     const due = ms.map(m => ({ m, s: ohStatus(m) })).filter(o => o.s.lvl === "late" || o.s.lvl === "soon").sort((a, b) => (a.s.lvl === "late" ? 0 : 1) - (b.s.lvl === "late" ? 0 : 1));
-    const dueHTML = due.length ? `<table><thead><tr><th>Machine</th><th>Status</th><th>Wanneer</th><th class="r">Uren nu</th><th>Laatste beurt</th></tr></thead><tbody>${due.map(({ m, s }) => {
+    const dueHTML = due.length ? `<table><thead><tr><th>Machine</th><th>Status</th><th>Wanneer</th><th class="r">Stand nu</th><th>Laatste beurt</th></tr></thead><tbody>${due.map(({ m, s }) => {
         const lo = lastOh(m.id);
-        return `<tr><td>${esc(m.naam)}</td><td class="nw">${s.lvl === "late" ? "<b>Te laat</b>" : "Binnenkort"}</td><td>${esc(s.txt)}</td><td class="r">${m.urenteller && m.uren != null ? nf(m.uren) : ""}</td><td class="nw">${lo ? csvDatum(lo.t) + (lo.uren != null ? " · " + nf(lo.uren) + " u" : "") : ""}</td></tr>`;
+        return `<tr><td>${esc(m.naam)}</td><td class="nw">${s.lvl === "late" ? "<b>Te laat</b>" : "Binnenkort"}</td><td>${esc(s.txt)}</td><td class="r">${m.urenteller && m.uren != null ? nf(m.uren) + " " + ehK(m) : ""}</td><td class="nw">${lo ? csvDatum(lo.t) + (lo.uren != null ? " · " + nf(lo.uren) + " " + ehK(m) : "") : ""}</td></tr>`;
       }).join("")}</tbody></table>` : '<p class="pr-leeg">Er is niks aan de beurt.</p>';
     const zonder = ms.filter(beurtNodig); // zelfde als "Laatste beurt invullen" in de app
     const alleK = db.keuringen.filter(k => mach(k.machineId)).sort((a, b) => a.tot - b.tot);
@@ -1878,9 +1893,9 @@ function afdrukken(mid) {
       <h2>Onderhoud aan de beurt</h2>${dueHTML}
       ${zonder.length ? `<p class="pr-leeg" style="margin-top:4pt">Bij ${zonder.length} ${zonder.length === 1 ? "machine" : "machines"} is de laatste beurt nog niet ingevuld. Op de volgende pagina staat een invullijst.</p>` : ""}
       <h2>Alle machines</h2>
-      <table><thead><tr><th>Nr</th><th>Machine</th><th>Categorie</th><th class="r">Uren <span class="pr-k">(stand van)</span></th><th>Laatste beurt</th><th>Volgende beurt</th><th class="r">Open</th></tr></thead><tbody>${ms.map(m => {
+      <table><thead><tr><th>Nr</th><th>Machine</th><th>Categorie</th><th class="r">Stand <span class="pr-k">(uren/km, van)</span></th><th>Laatste beurt</th><th>Volgende beurt</th><th class="r">Open</th></tr></thead><tbody>${ms.map(m => {
         const s = ohStatus(m), lo = lastOh(m.id), open = db.meldingen.filter(x => x.machineId === m.id && x.status !== "klaar").length;
-        return `<tr><td class="nw">${esc(m.nr || "")}</td><td>${esc(m.naam)}${m.kenteken ? ` <span class="pr-k">${esc(m.kenteken)}</span>` : ""}</td><td>${esc(catOf(m))}</td><td class="r">${m.urenteller && m.uren != null ? nf(m.uren) + (urenDatum(m) ? `<br><span class="pr-k">${csvDatum(urenDatum(m))}</span>` : "") : ""}</td><td class="nw">${lo ? csvDatum(lo.t) : ""}</td><td>${OHL[s.lvl]}${s.lvl !== "none" && s.lvl !== "onb" ? " · " + esc(s.txt) : ""}</td><td class="r">${open || ""}</td></tr>`;
+        return `<tr><td class="nw">${esc(m.nr || "")}</td><td>${esc(m.naam)}${m.kenteken ? ` <span class="pr-k">${esc(m.kenteken)}</span>` : ""}</td><td>${esc(catOf(m))}</td><td class="r">${m.urenteller && m.uren != null ? nf(m.uren) + " " + ehK(m) + (urenDatum(m) ? `<br><span class="pr-k">${csvDatum(urenDatum(m))}</span>` : "") : ""}</td><td class="nw">${lo ? csvDatum(lo.t) : ""}</td><td>${OHL[s.lvl]}${s.lvl !== "none" && s.lvl !== "onb" ? " · " + esc(s.txt) : ""}</td><td class="r">${open || ""}</td></tr>`;
       }).join("")}</tbody></table>
       ${arch.length ? `<h2>Ingeruild / niet meer in gebruik</h2><p class="pr-leeg">${arch.map(m => esc((m.nr ? m.nr + " " : "") + m.naam + (archiefTxt(m) ? " (" + archiefTxt(m) + ")" : ""))).join(", ")}</p>` : ""}
       ${vrij.length ? `<h2>Overig (niet in de lijst)</h2><table><thead><tr><th>Gemeld</th><th>Wat</th><th>Storing</th><th>Status</th></tr></thead><tbody>${vrij.map(x => `<tr><td class="nw">${csvDatum(x.t)}</td><td>${esc(mName(x))}</td><td>${esc(x.tekst)}</td><td class="nw">${x.status === "klaar" ? "Opgelost" + (x.tKlaar ? " " + csvDatum(x.tKlaar) : "") : "<b>Nog open</b>"}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -1913,14 +1928,14 @@ function meldingenHTML() {
   if (!pushKan()) return `<p class="hint">${ios ? "Op een iPhone werken meldingen alleen als de app op het beginscherm staat (iOS 16.4 of nieuwer). Open hem dan vanaf het beginscherm." : "Deze browser kan geen meldingen ontvangen."}</p>`;
   if (!sync.vapid) return `<p class="hint">${sync.soorten ? "Het Google-script van de groep moet eerst bijgewerkt worden (zie handleiding)." : "Nog niet bijgewerkt met de groep. Probeer het zo nog eens."}</p>`;
   return `<label class="check"><input id="pD" type="checkbox" ${push.dringend !== false ? "checked" : ""}> Dringende storingen (meteen)</label>
-    <label class="check"><input id="pK" type="checkbox" ${push.keuring !== false ? "checked" : ""}> Keuringen en onderhoud (dagelijks)</label>
+    ${isMonteur() ? `<label class="check"><input id="pK" type="checkbox" ${push.keuring !== false ? "checked" : ""}> Keuringen en onderhoud (dagelijks)</label>
     <label class="check"><input id="pS" type="checkbox" ${push.schatting !== false ? "checked" : ""}> Onderhoud: rekenen met geschatte urenstand</label>
-    <p class="hint" style="margin:-6px 0 0 34px">Is de urenstand oud, dan schat de app hoe ver de machine nu is (gemiddeld gebruik). Uit: alleen met de ingevulde stand.</p>
+    <p class="hint" style="margin:-6px 0 0 34px">Is de urenstand oud, dan schat de app hoe ver de machine nu is (gemiddeld gebruik). Uit: alleen met de ingevulde stand.</p>` : ""}
     <div class="field"><span class="lbl">Op welke dagen</span>
       <div class="cats wrap" id="pDag">${DAGEN.map(([n, l]) => `<button type="button" data-d="${n}" aria-pressed="${pushDagen().includes(n)}">${l}</button>`).join("")}</div>
       <p class="hint">Wat er op je vrije dagen gebeurt, krijg je de eerstvolgende dag dat je aan staat.</p></div>
-    <div class="field"><label for="pUur">Hoe laat <span>(keuringen en onderhoud; dringende storingen komen meteen)</span></label>
-      <select id="pUur" class="kies">${Array.from({ length: 18 }, (_, i) => i + 5).map(u => `<option value="${u}"${u === pushUur() ? " selected" : ""}>${u}:00</option>`).join("")}</select></div>
+    ${isMonteur() ? `<div class="field"><label for="pUur">Hoe laat <span>(keuringen en onderhoud; dringende storingen komen meteen)</span></label>
+      <select id="pUur" class="kies">${Array.from({ length: 18 }, (_, i) => i + 5).map(u => `<option value="${u}"${u === pushUur() ? " selected" : ""}>${u}:00</option>`).join("")}</select></div>` : ""}
     ${push.aan ? '<p class="hint">Meldingen staan aan.</p>' : ""}
     <div class="actions"><button class="btn${push.aan ? "" : " primary"}" id="pAan" type="button">${push.aan ? "Keuze opslaan" : "Meldingen aanzetten"}</button>${push.aan ? '<button class="btn" id="pTest" type="button">Testmelding</button><button class="btn warn" id="pUit" type="button">Uitzetten</button>' : ""}</div>
     <p class="err" id="pErr" hidden></p>`;
@@ -1935,7 +1950,9 @@ function meldingenKnoppen(ov) {
     const dagen = [...ov.querySelectorAll('#pDag [aria-pressed="true"]')].map(b => b.dataset.d).join("");
     if (!dagen) return fout("Kies minstens één dag.");
     bezig(aan, true);
-    try { await pushAan({ dringend: ov.querySelector("#pD").checked, keuring: ov.querySelector("#pK").checked, schatting: ov.querySelector("#pS").checked, dagen, uur: Number(ov.querySelector("#pUur").value) }); toast(push.aan ? "Meldingen staan aan" : "Opgeslagen"); instellingen(); }
+    const kies = (sel, anders) => { const el = ov.querySelector(sel); return el ? el.checked : anders; };
+    // gewone leden: alleen dringende storingen (keuringen en onderhoud zijn voor de monteurs)
+    try { await pushAan({ dringend: ov.querySelector("#pD").checked, keuring: isMonteur() && kies("#pK", push.keuring !== false), schatting: kies("#pS", push.schatting !== false), dagen, uur: ov.querySelector("#pUur") ? Number(ov.querySelector("#pUur").value) : pushUur() }); toast(push.aan ? "Meldingen staan aan" : "Opgeslagen"); instellingen(); }
     catch (e) { fout(String(e && e.message || e)); bezig(aan, false); }
   };
   const t = ov.querySelector("#pTest");
