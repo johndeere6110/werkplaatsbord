@@ -302,7 +302,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 65; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 66; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -734,7 +734,7 @@ function urenRaar(m, u, t = Date.now()) {
   const km = isKm(m), E = eh(m), PD = km ? 1500 : 16, MIN = km ? 1000 : 100, MAX = km ? 50000 : 1500, TOP = km ? 2000000 : 100000;
   const kan = x => ref == null || (refT && t < refT) || (x >= ref && x - ref <= Math.min(MAX, Math.max(MIN, PD * dagen)));
   // veel urentellers hebben een vakje "1/10": het laatste cijfer is een tiende uur
-  const tiende = Math.round(u / 10), tip = !km && !kan(u) && u >= 1000 && kan(tiende) ? ` Het laatste cijfer op de teller is vaak een tiende uur (vakje 1/10): bedoel je ${nf(tiende)}?` : "";
+  const tiende = Math.round(u / 10), tip = !kan(u) && u >= 1000 && kan(tiende) ? (km ? ` Het laatste cijfer op de teller is vaak een tiende kilometer (achter de punt): bedoel je ${nf(tiende)}?` : ` Het laatste cijfer op de teller is vaak een tiende uur (vakje 1/10): bedoel je ${nf(tiende)}?`) : "";
   if (u > TOP) return `${nf(u)} ${E} is wel erg veel.${tip || " Eén cijfer te veel getikt?"} Klopt het toch, tik dan nog een keer op Opslaan.`;
   if (ref == null || u <= ref || (refT && t < refT)) return "";
   if (kan(u)) return "";
@@ -750,6 +750,7 @@ function waarschuwEenKeer(err, tekst, waarde) {
 // Invulveld urenstand zoals de teller: hele uren + een vakje voor het cijfer achter de punt (1/10)
 function urenVeld(id, w, ph = "", km = false) { // km: zonder het vakje 1/10
   const heel = w == null ? "" : Math.floor(w), tiende = w == null || km ? "" : Math.round((w - Math.floor(w)) * 10) || "";
+  if (km && !ph) ph = "Zonder het cijfer achter de punt";
   return `<div class="urenin${km ? " km" : ""}"><input id="${id}" type="text" inputmode="numeric" value="${heel}" placeholder="${esc(ph)}"><span class="punt">,</span><input id="${id}T" class="tiende" type="text" inputmode="numeric" maxlength="1" value="${tiende}" placeholder="0" aria-label="Cijfer achter de punt (vakje 1/10)"><span class="t10">1/10</span></div>`;
 }
 function urenUit(root, id) {
@@ -760,6 +761,8 @@ function urenUit(root, id) {
   else n = numOrNull(ruw);
   if (n == null || isNaN(n)) return null;
   if (/^\d$/.test(tv) && Number.isInteger(n)) n += Number(tv) / 10;
+  const veld = root.querySelector("#" + id).closest(".urenin");
+  if (veld && veld.classList.contains("km")) return Math.round(n); // kilometers: hele km (229167,9 wordt 229.168)
   return Math.round(n * 10) / 10;
 }
 const urenVan = m => { const d = urenDatum(m); return d ? "stand van " + fmtDate(d) : "datum onbekend"; };
