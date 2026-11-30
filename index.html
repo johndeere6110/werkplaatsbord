@@ -303,7 +303,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 67; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 68; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -904,12 +904,23 @@ async function syncNu() {
       monteur.rollen = !!r.rollen; monteur.ok = !!r.monteur; store.set("wpbMonteur", monteur);
       if (was !== isMonteur()) veranderd = true;
     }
+    const hier = new Map(); Object.values(LIJST).forEach(a => db[a].forEach(o => hier.set(o.id, o)));
     for (const row of r.rijen || []) {
       if (!LIJST[row.soort]) continue;
       opServer.add(row.id);
       if (dirty.has(row.id)) continue;
-      const lg = (meta[row.id] || {}).g || 0;
-      if (row.gewijzigd <= lg) continue;
+      const lm = meta[row.id] || {}, lg = lm.g || 0;
+      if (row.gewijzigd < lg) continue;
+      // Gelijke stand (bv. Excel-regels, allemaal g = 1, die op verschillende telefoons aan een andere machine kwamen):
+      // dan wint wat in de groep staat, maar alleen als het echt verschilt. Zo staat het overal hetzelfde.
+      if (row.gewijzigd === lg) {
+        if (row.weg) { if (lm.weg) continue; }
+        else if (!lm.weg) {
+          const lo = hier.get(row.id), ls = lo ? JSON.stringify(lo) : "";
+          if (ls === row.data) continue;
+          try { if (ls && ls === JSON.stringify(JSON.parse(row.data))) continue; } catch (e) { continue; }
+        }
+      }
       const arr = LIJST[row.soort];
       if (row.weg) {
         db[arr] = db[arr].filter(o => o.id !== row.id);
