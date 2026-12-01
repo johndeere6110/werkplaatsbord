@@ -97,6 +97,10 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   aanpassen of weghalen) en urenstanden doorgeven (knop **Uren** onderin). Geen tabblad Machines. Het script controleert
   dit ook. Iemand geen monteur meer? Verander de code en geef de nieuwe alleen aan de monteurs. Geen `MONTEURSCODE` =
   iedereen mag alles (zoals vroeger).
+- **Weekoverzicht:** naast de ochtendmelding (die elk ding maar één keer meldt) komt er één keer per week een melding met
+  alles wat nog te laat is: onderhoud en verlopen keuringen. Welke dag kies je per telefoon in de app (Meldingen →
+  Weekoverzicht, standaard maandag). Uitproberen: kies de functie **weekoverzichtNu** en klik op Uitvoeren; dan krijgt
+  elke telefoon met keuringen/onderhoud aan hem meteen.
 - **Keuringsrapporten** (PDF of foto, vanaf app-versie 23) komen in dezelfde Drive-map als de foto's, als <id>.pdf; in de
   beschrijving van het bestand staat de machine, de keuring en de datum. Met een ouder script blijven ze op de telefoon
   tot het script is bijgewerkt. **fotosOpruimen** laat rapporten staan.
