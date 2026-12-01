@@ -29,7 +29,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   gelijke g wint de groep (als de inhoud verschilt; bv. Excel-regels met g = 1 die op een telefoon aan een andere machine hingen);
   weggehaald = rij met weg "verwijderd". Nieuwste g wint, ook bij terugzetten: met de hand "verwijderd"
   weghalen in de sheet (onEdit zet gewijzigd = nu en terug = nu in de data) zet hem terug. Herstel van 30-11: terugzetten()
-  in het script (machines die versie 54-56 weer weghaalde + Kobelco-Excel + VERVANG v5/v7). Een regel "weghalen is
+  in het script (machines die versie 54-56 weer weghaalde + Kobelco-Excel + VERVANG v5/v7). Herstel van 1-12: herstel0701() (dubbele 0701: n0701
+  terug met de gegevens van m_mwxttcetsv8h7, die weg, beurten van allebei naar n0701). Een regel "weghalen is
   blijvend" in de app (versie 54-56) haalde teruggezette machines weer weg; niet terugzetten zonder goed na te denken. Foto's als bestand <id>.jpg in de Drive-map "Werkplaatsbord foto's" (id in scripteigenschap FOTOMAP_ID); versturen
   als {foto: {id, data, omschrijving}}, ophalen met ?foto=<id> (data-URL terug).
   Keuringsrapporten (PDF of foto) als d_... in dezelfde IndexedDB-store en als <id>.pdf/.jpg in dezelfde Drive-map;

@@ -328,6 +328,47 @@ function overschrevenTerugzetten() {
   overzicht_();
   Logger.log(log.length ? log.join('\n') : 'Niks gevonden om terug te zetten.');
 }
+// Herstel 1-12: de NH T7.245 (0701) stond er twee keer in. n0701 (uit de machinelijst, met alle beurten uit de Excel)
+// werd op 30-11 om 19:11 weggehaald, de losse dubbele m_mwxttcetsv8h7 ("New Holland T7.245 AC", zonder beurten) kwam
+// om 20:24 terug. Deze functie maakt dat andersom: n0701 terug met de gegevens van de dubbele (naam, urenstand, interval
+// zoals ze nu zijn), de dubbele weg, en alles wat aan een van de twee hing komt bij n0701 (met een nieuw tijdstip, dan
+// neemt elke telefoon het over). Nog een keer uitvoeren kan geen kwaad: staat n0701 er al, dan doet hij niks.
+function herstel0701() {
+  const GOED = 'n0701', DUBBEL = 'm_mwxttcetsv8h7';
+  const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), nu = Date.now(), log = [];
+  const lees = function (i) { try { return JSON.parse(String(v[i][7])); } catch (x) { return null; } };
+  let iG = -1, iD = -1;
+  for (let i = 1; i < v.length; i++) {
+    if (String(v[i][0]) === GOED && String(v[i][1]) === 'machine') iG = i;
+    if (String(v[i][0]) === DUBBEL && String(v[i][1]) === 'machine') iD = i;
+  }
+  if (iG < 0) { Logger.log('NIET gedaan: ' + GOED + ' staat niet in het blad.'); return; }
+  const gWeg = !!String(v[iG][6]).trim(), dWeg = iD < 0 || !!String(v[iD][6]).trim();
+  if (!gWeg && dWeg) { Logger.log('Niks te doen: 0701 staat er al goed in (één keer, met de beurten).'); return; }
+  const g = lees(iG); if (!g) { Logger.log('NIET gedaan: geen gegevens bij ' + GOED + '.'); return; }
+  // 1. n0701 terug, met wat er nu bij de dubbele staat (die is het laatst bijgewerkt); hoogste urenstand wint
+  const d = iD >= 0 ? (lees(iD) || {}) : {};
+  const m = Object.assign({}, g, dWeg ? {} : d, { id: GOED, nr: '0701', terug: nu });
+  if (!dWeg && g.uren != null && (d.uren == null || g.uren > d.uren)) { m.uren = g.uren; m.urenT = g.urenT; }
+  const van = String(v[dWeg ? iG : iD][3]);
+  sh.getRange(iG + 1, 1, 1, KOP.length).setValues([[GOED, 'machine', m.nr + ' ' + m.naam + ' (' + (m.cat || 'Trekkers') + ')', van, nu, new Date(), '', JSON.stringify(m)]]);
+  log.push('Teruggezet: 0701 ' + m.naam + ' (' + (m.uren != null ? m.uren + ' uur' : 'geen urenstand') + ', chassis ' + (m.chassis || '-') + ')');
+  // 2. de dubbele weg (de gegevens blijven in de rij staan)
+  if (!dWeg) { sh.getRange(iD + 1, 5, 1, 3).setValues([[nu + 1, new Date(), 'verwijderd']]); log.push('Weggehaald: de dubbele ' + DUBBEL + ' (' + (d.naam || '') + ')'); }
+  // 3. beurten, storingen en keuringen van allebei bij n0701, met een nieuw tijdstip
+  const tel = {};
+  for (let i = 1; i < v.length; i++) {
+    const soort = String(v[i][1]);
+    if (['onderhoud', 'storing', 'keuring'].indexOf(soort) < 0 || String(v[i][6]).trim()) continue;
+    const x = lees(i); if (!x || (x.machineId !== GOED && x.machineId !== DUBBEL)) continue;
+    x.machineId = GOED;
+    sh.getRange(i + 1, 5, 1, 4).setValues([[nu + 1 + i, new Date(), '', JSON.stringify(x)]]);
+    tel[soort] = (tel[soort] || 0) + 1;
+  }
+  log.push('Bij 0701: ' + (tel.onderhoud || 0) + ' beurten/reparaties, ' + (tel.storing || 0) + ' storingen, ' + (tel.keuring || 0) + ' keuringen.');
+  overzicht_();
+  Logger.log(log.join('\n'));
+}
 function fotosOpruimen() {
   const v = blad_(BLAD, KOP).getDataRange().getValues(), nodig = {};
   for (let i = 1; i < v.length; i++) {
