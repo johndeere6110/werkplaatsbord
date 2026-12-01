@@ -303,7 +303,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 69; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 70; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -436,8 +436,8 @@ const apparaatId = (() => { let a = store.get("wpbApparaat", ""); if (!/^a_[A-Za
 let push = store.get("wpbPush", { aan: false, dringend: true, keuring: true });
 const DAGEN = [["1", "ma"], ["2", "di"], ["3", "wo"], ["4", "do"], ["5", "vr"], ["6", "za"], ["7", "zo"]];
 const pushUur = () => Number.isInteger(push.uur) && push.uur >= 0 && push.uur < 24 ? push.uur : 7;
-// Weekoverzicht van alles wat te laat is: dag 1 (ma) t/m 7 (zo), "nee" = niet; standaard maandag
-const pushWeek = () => /^([1-7]|nee)$/.test(push.week || "") ? push.week : "1";
+// Overzicht van alles wat te laat is: elke dag ("dag"), of één dag per week 1 (ma) t/m 7 (zo), "nee" = niet; standaard maandag
+const pushWeek = () => /^([1-7]|dag|nee)$/.test(push.week || "") ? push.week : "1";
 const pushDagen = () => /^[1-7]{1,7}$/.test(push.dagen || "") ? push.dagen : "1234567";
 
 const MACHINELIJST = [ // [nr, naam, kenteken, soort, merk/type, bouwjaar, categorie (index in CATS), urenteller]
@@ -2207,9 +2207,9 @@ function meldingenHTML() {
       <p class="hint">Wat er op je vrije dagen gebeurt, krijg je de eerstvolgende dag dat je aan staat.</p></div>
     ${isMonteur() ? `<div class="field"><label for="pUur">Hoe laat <span>(keuringen en onderhoud; dringende storingen komen meteen)</span></label>
       <select id="pUur" class="kies">${Array.from({ length: 18 }, (_, i) => i + 5).map(u => `<option value="${u}"${u === pushUur() ? " selected" : ""}>${u}:00</option>`).join("")}</select></div>
-    <div class="field"><label for="pW">Weekoverzicht <span>(alles wat te laat is: onderhoud en verlopen keuringen)</span></label>
-      <select id="pW" class="kies">${[["1", "maandag"], ["2", "dinsdag"], ["3", "woensdag"], ["4", "donderdag"], ["5", "vrijdag"], ["6", "zaterdag"], ["7", "zondag"], ["nee", "niet"]].map(([v, t]) => `<option value="${v}"${v === pushWeek() ? " selected" : ""}>${v === "nee" ? "Niet" : "Elke " + t}</option>`).join("")}</select>
-      <p class="hint">Komt op die dag op hetzelfde uur. Nieuwe dingen die te laat raken of binnenkort zijn, krijg je daarnaast gewoon de eerstvolgende ochtend.</p></div>` : ""}
+    <div class="field"><label for="pW">Overzicht van wat te laat is <span>(onderhoud en verlopen keuringen)</span></label>
+      <select id="pW" class="kies">${[["dag", "dag"], ["1", "maandag"], ["2", "dinsdag"], ["3", "woensdag"], ["4", "donderdag"], ["5", "vrijdag"], ["6", "zaterdag"], ["7", "zondag"], ["nee", "niet"]].map(([v, t]) => `<option value="${v}"${v === pushWeek() ? " selected" : ""}>${v === "nee" ? "Niet" : "Elke " + t}</option>`).join("")}</select>
+      <p class="hint">Komt op hetzelfde uur als de ochtendmelding. Nieuwe dingen die te laat raken of binnenkort zijn, krijg je daarnaast gewoon de eerstvolgende ochtend.</p></div>` : ""}
     ${push.aan ? '<p class="hint">Meldingen staan aan.</p>' : ""}
     <div class="actions"><button class="btn${push.aan ? "" : " primary"}" id="pAan" type="button">${push.aan ? "Keuze opslaan" : "Meldingen aanzetten"}</button>${push.aan ? '<button class="btn" id="pTest" type="button">Testmelding</button><button class="btn warn" id="pUit" type="button">Uitzetten</button>' : ""}</div>
     <p class="err" id="pErr" hidden></p>`;

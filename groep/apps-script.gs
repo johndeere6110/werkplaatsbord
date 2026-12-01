@@ -389,8 +389,9 @@ function onEdit(e) {
 const DAG = 86400000;
 const TELBLAD = 'telefoons';
 const TELKOP = ['apparaat', 'naam', 'endpoint', 'p256dh', 'auth', 'dringend', 'keuring', 'bijgewerkt', 'dagen', 'laatste push', 'uur', 'schatting', 'week'];
-// week: op welke dag (1 = ma ... 7 = zo) het weekoverzicht komt van alles wat te laat is; leeg = maandag, 'nee' = nooit
-function weekDag_(r) { const w = String(r[12] == null ? '' : r[12]).trim(); return w === 'nee' ? '' : /^[1-7]$/.test(w) ? w : '1'; }
+// week: op welke dag (1 = ma ... 7 = zo) het overzicht komt van alles wat te laat is; 'dag' = elke dag; leeg = maandag, 'nee' = nooit
+function weekDag_(r) { const w = String(r[12] == null ? '' : r[12]).trim(); return w === 'nee' ? '' : /^([1-7]|dag)$/.test(w) ? w : '1'; }
+function wilOverzicht_(week, dag) { return !!week && (week === 'dag' || dag === '*' || week === dag); }
 // schatting: 'ja' (of leeg) = onderhoud rekenen met een geschatte urenstand van nu als de stand oud is; 'nee' = met de stand zelf
 function variant_(r) { return String(r[11] == null ? '' : r[11]).trim() === 'nee' ? 'zonder' : 'met'; }
 // uur: hoe laat de ochtendmelding komt (0-23, leeg = 7). Werkt pas als de trigger elk uur draait (meldingenInstellen,
@@ -426,7 +427,7 @@ function abonneer_(app, a) {
   const uur = /^\d{1,2}$/.test(String(a.uur)) && Number(a.uur) < 24 ? Number(a.uur) : 7;
   const rij = [app, String(a.naam || '').slice(0, 40), String(a.endpoint), String(a.p256dh || '').slice(0, 200), String(a.auth || '').slice(0, 100),
     a.dringend ? 'ja' : 'nee', a.keuring ? 'ja' : 'nee', new Date(), dagen, Date.now(), uur, a.schatting === false ? 'nee' : 'ja',
-    /^[1-7]$/.test(String(a.week)) ? String(a.week) : a.week === 'nee' ? 'nee' : '1'];
+    /^([1-7]|dag|nee)$/.test(String(a.week)) ? String(a.week) : '1'];
   for (let i = 1; i < v.length; i++) if (String(v[i][0]) === app) { rij[9] = Number(v[i][9]) || Date.now(); sh.getRange(i + 1, 1, 1, TELKOP.length).setValues([rij]); return { ok: true }; }
   sh.appendRow(rij);
   return { ok: true };
@@ -468,9 +469,12 @@ function berichtenVoor_(app, sinds) {
     if (b.voor) return b.voor === app;
     if (!tel) return false;
     if (b.variant && b.variant !== tel.variant) return false;
-    if (b.soort === 'week') return tel.keuring && (b.dag === '*' || b.dag === tel.week);
+    if (b.soort === 'week') return tel.keuring && wilOverzicht_(tel.week, b.dag);
     return b.soort === 'dringend' ? tel.dringend && b.niet !== app : tel.keuring;
   });
+  // van het overzicht alleen het nieuwste (wie een paar dagen niks kreeg, krijgt er niet een hele rij)
+  const lw = l.filter(function (b) { return b.soort === 'week'; }).pop();
+  l = l.filter(function (b) { return b.soort !== 'week' || b === lw; });
   return { ok: true, berichten: l, nu: Date.now() };
 }
 
@@ -502,7 +506,7 @@ function dagelijks() {
   const dagW = vandaagDag_(), vandaag = dagNr_(Date.now());
   if (props.getProperty('WEEK_GEMAAKT') !== String(vandaag)) {
     props.setProperty('WEEK_GEMAAKT', String(vandaag));
-    const wil = telBlad_().getDataRange().getValues().slice(1).some(function (r) { return r[0] && String(r[6]) === 'ja' && weekDag_(r) === dagW; });
+    const wil = telBlad_().getDataRange().getValues().slice(1).some(function (r) { return r[0] && String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), dagW); });
     if (wil) weekoverzicht_(x.weekK, x.weekMet, x.weekZonder, dagW);
   }
   // Elke telefoon die vandaag aan staat en nog berichten heeft die hij niet kreeg (ook van zijn vrije dagen) krijgt een push
@@ -510,7 +514,7 @@ function dagelijks() {
   pushNaar_(function (r) {
     if (!dagOk_(r) || !uurOk_(r)) return false;
     const sinds = Number(r[9]) || (Date.now() - DAG), app = String(r[0]);
-    return l.some(function (b) { return b.t > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && (b.dag === '*' || b.dag === weekDag_(r)) : String(r[6]) === 'ja'); });
+    return l.some(function (b) { return b.t > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
   });
 }
 // Wat er te melden is: nieuwe stappen (keuring bijna verlopen, onderhoud binnenkort / te laat; nieuw = wat al gemeld is)
@@ -571,7 +575,7 @@ function bereken_() {
 function weekoverzicht_(weekK, weekMet, weekZonder, dag) {
   const maak = function (l, variant) {
     if (!l.length) return;
-    const b = { soort: 'week', dag: dag, titel: 'Werkplaats: ' + l.length + ' te laat (weekoverzicht)', tekst: l.join('\n') };
+    const b = { soort: 'week', dag: dag, titel: 'Werkplaats: ' + l.length + ' te laat (overzicht)', tekst: l.join('\n') };
     if (variant) b.variant = variant;
     bericht_(b);
   };
