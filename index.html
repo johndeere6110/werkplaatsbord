@@ -304,7 +304,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 71; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 72; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1664,7 +1664,7 @@ function machineDetail(mid) {
     </div>
     <div class="actions" style="margin-top:-6px">
       ${lo ? "" : '<button class="btn" id="lbIn">Laatste beurt invullen</button>'}
-      <button class="btn done" id="ohDone">Onderhoud gedaan</button>
+      <button class="btn done" id="ohDone">Beurt / reparatie</button>
       ${m.urenteller ? `<button class="btn" id="urenUpd">${StandNaam(m)} bijwerken</button>` : ""}
     </div>
     <span class="lbl">Keuringen</span>
@@ -1693,7 +1693,8 @@ function machineDetail(mid) {
 function ohForm(mid, oid) {
   const m = mach(mid), o = oid ? db.onderhoud.find(x => x.id === oid) : null, today = isoDag(Date.now());
   if (oid && !o) return;
-  openSheet(`${head(o ? "Beurt bewerken" : "Onderhoud gedaan")}
+  const srtNaam = k => k === "reparatie" ? "Reparatie" : k === "controle" ? "Controle" : "Beurt";
+  openSheet(`${head(o ? srtNaam(o.soort) + " bewerken" : "Beurt / reparatie")}
     <p class="hint" style="margin-top:-8px">${nrNaam(m)}</p>
     <div class="two">
       <div class="field"><label for="od">Datum</label><input id="od" type="date" value="${o ? isoDag(o.t) : today}" max="${today}"></div>
@@ -1706,7 +1707,7 @@ function ohForm(mid, oid) {
     <div class="field"><label for="odoor">Gedaan door</label><input id="odoor" type="text" value="${esc(o ? o.door : me)}"></div>
     <p class="err" id="err" hidden></p>
     <button class="btn primary groot" id="oOk">Opslaan</button>
-    ${o ? '<button class="btn warn" id="oDel">Beurt verwijderen</button>' : ""}`, ov => {
+    ${o ? `<button class="btn warn" id="oDel">${srtNaam(o.soort)} verwijderen</button>` : ""}`, ov => {
     ov.querySelectorAll("#osrt button").forEach(b => b.onclick = () => ov.querySelectorAll("#osrt button").forEach(x => x.setAttribute("aria-pressed", x === b)));
     ov.querySelector("#oOk").onclick = () => {
       const d = ov.querySelector("#od").value, wat = ov.querySelector("#ow").value.trim(), door = ov.querySelector("#odoor").value.trim();
@@ -1722,10 +1723,10 @@ function ohForm(mid, oid) {
       const n = Object.assign({}, o || { id: nieuwId("o_"), machineId: mid }, { t: ts, uren: u, wat: wat || OHSOORT[srt], door });
       if (srt) n.soort = srt; else delete n.soort;
       wijzig("onderhoud", n);
-      bumpUren(mid, u, ts); render(); machineDetail(mid); toast(o ? "Beurt aangepast" : "Onderhoud vastgelegd");
+      bumpUren(mid, u, ts); render(); machineDetail(mid); toast(srtNaam(srt) + (o ? " aangepast" : " vastgelegd"));
     };
     const del = ov.querySelector("#oDel");
-    del && armed(del, "Zeker weten? Tik nog een keer", () => { verwijder("onderhoud", oid); render(); machineDetail(mid); toast("Beurt verwijderd"); });
+    del && armed(del, "Zeker weten? Tik nog een keer", () => { verwijder("onderhoud", oid); render(); machineDetail(mid); toast(srtNaam(o.soort) + " verwijderd"); });
   });
 }
 
@@ -1739,7 +1740,7 @@ function instelForm(lijst, i) {
     <p class="hint" style="margin-top:-8px"><b>${nrNaam(m)}</b>${lijst.length > 1 ? ` · ${i + 1} van ${lijst.length}` : ""}</p>
     ${m.urenteller ? `<div class="field"><label for="iNu">${StandNaam(m)} nu</label>${urenVeld("iNu", m.uren, "Wat staat er op de teller?", isKm(m))}</div>` : ""}
     <span class="lbl">Laatste beurt</span>
-    ${lo ? `<p class="hint">Staat er al: ${fmtDate(lo.t)}${lo.uren != null ? " bij " + nf(lo.uren) + " " + eh(m) : ""}. Een nieuwe beurt vul je in met Onderhoud gedaan.</p>` : `
+    ${lo ? `<p class="hint">Staat er al: ${fmtDate(lo.t)}${lo.uren != null ? " bij " + nf(lo.uren) + " " + eh(m) : ""}. Een nieuwe beurt vul je in met Beurt / reparatie.</p>` : `
     <div class="two">
       <div class="field"><label for="iD">Datum <span>(ongeveer is goed)</span></label><input id="iD" type="date" max="${today}"></div>
       ${m.urenteller ? `<div class="field"><label for="iBu">${StandNaam(m)} toen</label>${urenVeld("iBu", null, isKm(m) ? "Bijv. 142000" : "Bijv. 4200", isKm(m))}</div>` : "<div></div>"}
