@@ -304,7 +304,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 72; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 73; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1318,7 +1318,8 @@ function renderMeldingen() {
   const items = db.meldingen.filter(x => x.status !== "klaar" && x.prio === tab);
   const groups = new Map();
   items.forEach(x => { const k = x.machineId || ("vrij:" + (x.machineVrij || "Overig").toLowerCase()); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
-  const arr = [...groups.entries()].map(([k, list]) => { list.sort((a, b) => a.t - b.t); return { k, list, oldest: list[0].t }; }).sort((a, b) => a.oldest - b.oldest);
+  // nieuwste bovenaan: binnen een machine de nieuwste storing eerst, machines op hun nieuwste storing
+  const arr = [...groups.entries()].map(([k, list]) => { list.sort((a, b) => b.t - a.t); return { k, list, nieuwste: list[0].t }; }).sort((a, b) => b.nieuwste - a.nieuwste);
   const empty = { dringend: "Niks dringends. Mooi zo.", tijd: "Lijst is leeg. Tijd voor koffie." }[tab];
   $("#view").innerHTML = `<div class="list">${arr.length ? arr.map(g => {
     const m = g.k.startsWith("vrij:") ? null : mach(g.k);
