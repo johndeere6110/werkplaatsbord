@@ -76,3 +76,6 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   bestaande monteur-apparaten bij de eerste sync vanzelf goedkeuren. Lost niet op: wie aan een goedgekeurde (werkplaats-)pc
   zit is monteur, en het apparaatnummer is met F12 na te doen. Besloten: de werkplaats-pc blijft monteur (de
   monteurs gebruiken hem veel); het doel is dat de code daar niet meer af te lezen is.
+- Open (later, samen met de monteurscode doen): knop "+ Machine toevoegen" staat nu helemaal onderaan het tabblad Machines
+  (in de actions-rij met "Alles als PDF", renderMachines). Monteurs willen hem bovenaan: tussen de zoekbalk (#mzoek) en
+  het blok Keuringen. Alleen voor monteurs (tabblad Machines is er alleen voor hen).
