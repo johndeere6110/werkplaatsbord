@@ -97,7 +97,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   vroegste kiesbare tijd (5:00). Besloten (3-12): geen tweede keer om 12:00, iedereen heeft zijn melding 's ochtends, dus
   wat overdag bijkomt komt toch pas de volgende ochtend. De andere runs alleen kijken wie nu aan de beurt is en pushen.
 - Open (wens 3-12): de categorierijen (.cats: #mcats in het tabblad Machines, #fcats bij melden "Welke machine?") schuiven
-  alleen opzij met vegen of een muis die opzij kan; met een gewone muis kom je niet bij de rest. Voorstel: met een muis
-  (@media (hover:hover) and (pointer:fine)) de rij laten ombreken over 2 regels (zoals .cats.wrap), dan staat alles in
-  beeld en is één klik genoeg; op de telefoon blijft vegen. Alternatief als het één rij moet blijven: pijltjes ‹ › aan de
-  zijkant, alleen zichtbaar met een muis en alleen aan de kant waar nog meer staat (scrollBy met de breedte van de rij).
+  alleen opzij met vegen of een muis die opzij kan; met een gewone muis kom je niet bij de rest. Besloten (3-12): één rij
+  houden met pijltjes ‹ › aan de zijkant, alleen zichtbaar met een muis (@media (hover:hover) and (pointer:fine)) en
+  alleen aan de kant waar nog meer staat (bijwerken bij scroll en resize); klik = scrollBy met ongeveer de breedte van de
+  rij, smooth. Op de telefoon blijft vegen. (Niet gekozen: ombreken over 2 regels.)
