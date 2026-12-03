@@ -105,3 +105,10 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   begint die met = (of + - @), dan maakt Google Sheets er een formule van (bv. =IMPORTXML(...) als naam). Alleen groepsleden
   kunnen dat, risico klein. Oplossing: in doPost (en waar het script nog meer vrije tekst in een cel zet) zo'n waarde
   beginnen met een ' (zoals csvCel in de app al doet bij de CSV-export). Data in kolom 8 is JSON (begint met {), dat is goed.
+- Open (3-12, backup, voorstel): nu zijn er versiegeschiedenis, prullenbak (30 dagen) en de kopie op elke telefoon (stap 4
+  in syncNu zet wat in de groep ontbreekt terug). Dat dekt niet: een foute wijziging (die gaat naar iedereen), foto's en
+  rapporten (alleen Drive), de hele sheet weg (script, scripteigenschappen en blad telefoons zitten eraan vast) en het
+  Google-account kwijt. Voorstel: in het rekenrondje van 4:00 een nieuwe spreadsheet "Werkplaatsbord backup <datum>" in de
+  map "Werkplaatsbord backups" (SpreadsheetApp.create + copyTo van blad data en telefoons, dus zonder script-kopie);
+  bewaren: laatste 14 dagen + de eerste van elke maand. Optioneel buiten Google: Home Assistant haalt 's nachts de GET
+  (met code) op en zet de JSON op eigen schijf/NAS. Codes zelf in een wachtwoordmanager. Foto's voorlopig niet apart.
