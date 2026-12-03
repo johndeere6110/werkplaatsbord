@@ -92,7 +92,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   (bv. "7:15", "715", "7.15", "7") dat bij verlaten afrondt naar het dichtstbijzijnde kwartier. Let op: de trigger draait nu
   elk uur op een minuut die Google kiest ("7:00" = ergens tussen 7 en 8); voor kwartieren everyMinutes(15) en in dagelijks()
   uur + minuut vergelijken, oude waarden (alleen uur) blijven werken, oudere app-versies sturen nog een getal. Rekenwerk
-  (bereken_, GEMELD, berichten maken, weekoverzicht) één keer per dag: in de eerste run vanaf 4:00 die het vandaag nog niet
-  deed (scripteigenschap met dagNr, zoals WEEK_GEMAAKT; mislukt een run, dan doet de volgende het). Vóór de vroegste
-  kiesbare tijd (5:00). Gevolg: iets wat overdag bijkomt (bv. nieuwe keuring die over 5 dagen verloopt) komt de volgende
-  ochtend. De andere runs alleen kijken wie nu aan de beurt is en pushen.
+  (bereken_, GEMELD, berichten maken) twee keer per dag: in de eerste run vanaf 4:00 en de eerste vanaf 12:00 die dat
+  blok nog niet deed (scripteigenschap met dagNr + blok, zoals WEEK_GEMAAKT; mislukt een run, dan doet de volgende het).
+  4:00 = vóór de vroegste kiesbare tijd (5:00); 12:00 vangt op wat 's ochtends bijkwam, voor wie zijn melding 's middags
+  heeft. Weekoverzicht alleen in het blok van 4:00. GEMELD voorkomt dat iets twee keer gemeld wordt. De andere runs
+  alleen kijken wie nu aan de beurt is en pushen.
