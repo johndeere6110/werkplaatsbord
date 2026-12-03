@@ -304,7 +304,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 73; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 74; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -876,7 +876,9 @@ const zoekTekst = m => [m.nr, m.naam, m.type, m.model, m.chassis, m.kenteken, (m
 const zoekPast = (m, q) => { const t = zoekTekst(m); return String(q || "").toLowerCase().split(/\s+/).filter(Boolean).every(w => /^\d+$/.test(w) ? (m.nr || "").startsWith(w) || [m.naam, m.model, (m.kenteken || "").replace(/-/g, "")].join(" ").toLowerCase().includes(w) : t.includes(w) || t.includes(w.replace(/-/g, ""))); };
 const nrVan = x => nrNaam(x.machineId ? mach(x.machineId) : null, mName(x));
 const nf = n => Number(n).toLocaleString("nl-NL");
-function ago(ts) { const d = Math.floor((Date.now() - ts) / DAY); if (d < 1) return "vandaag"; if (d < 2) return "gisteren"; if (d < 14) return d + " dagen"; if (d < 60) return Math.floor(d / 7) + " weken"; return Math.floor(d / 30) + " maanden"; }
+// in kalenderdagen: gisteren 18:00 is "gisteren", ook als het nog geen 24 uur geleden is
+const dagenGeleden = ts => Math.round((dagStart(Date.now()) - dagStart(ts)) / DAY);
+function ago(ts) { const d = dagenGeleden(ts); if (d < 1) return "vandaag"; if (d < 2) return "gisteren"; if (d < 14) return d + " dagen"; if (d < 60) return Math.floor(d / 7) + " weken"; return Math.floor(d / 30) + " maanden"; }
 function span(d) { if (d <= 1) return "1 dag"; if (d < 14) return d + " dagen"; if (d < 60) return Math.round(d / 7) + " weken"; return Math.round(d / 30) + " maanden"; }
 const fmtDate = ts => new Date(ts).toLocaleDateString("nl-NL", { day: "numeric", month: "short", year: "2-digit" });
 const fmtTijd = ts => new Date(ts).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
@@ -1301,7 +1303,7 @@ function rowHTML(x, showMachine) {
       <p class="txt">${esc(x.tekst)}</p>
       <div class="meta">
         ${x.status === "klaar" ? `<span class="chip klaar">Klaar${x.klaarDoor ? " · " + esc(x.klaarDoor) : ""}</span>` : ""}
-        ${old ? '<span class="chip oud">' + Math.floor((Date.now() - x.t) / DAY) + " dagen open</span>" : ""}
+        ${old ? '<span class="chip oud">' + dagenGeleden(x.t) + " dagen open</span>" : ""}
         <span>door ${esc(x.door)}${showMachine ? "" : " · " + when}</span>
         ${(x.aanvul || []).length ? `<span>+${x.aanvul.length} aangevuld</span>` : ""}
       </div>
