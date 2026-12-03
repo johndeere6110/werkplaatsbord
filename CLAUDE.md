@@ -101,3 +101,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   houden met pijltjes ‹ › aan de zijkant, alleen zichtbaar met een muis (@media (hover:hover) and (pointer:fine)) en
   alleen aan de kant waar nog meer staat (bijwerken bij scroll en resize); klik = scrollBy met ongeveer de breedte van de
   rij, smooth. Op de telefoon blijft vegen. (Niet gekozen: ombreken over 2 regels.)
+- Open (3-12, beveiliging, klein): het script zet vrije tekst (omschrijving en van, kolom 3 en 4) met setValues in de sheet;
+  begint die met = (of + - @), dan maakt Google Sheets er een formule van (bv. =IMPORTXML(...) als naam). Alleen groepsleden
+  kunnen dat, risico klein. Oplossing: in doPost (en waar het script nog meer vrije tekst in een cel zet) zo'n waarde
+  beginnen met een ' (zoals csvCel in de app al doet bij de CSV-export). Data in kolom 8 is JSON (begint met {), dat is goed.
