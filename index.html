@@ -196,7 +196,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 /* Stand doorgeven: venster over (bijna) de hele hoogte, de lijst vult de ruimte, grotere knoppen om op te tikken */
 .sheet.vol{height:92%;grid-template-rows:auto 1fr}
 .sheet.vol>.field{grid-template-rows:auto auto 1fr;min-height:0}
-.sheet.vol .mpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));align-content:start;max-height:none;min-height:0;gap:8px}
+.sheet.vol .mpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));grid-auto-rows:max-content;align-content:start;max-height:none;min-height:0;gap:8px}
 .sheet.vol .mpick button{font-size:1.05rem;padding:10px 13px;min-height:58px}
 .sheet.vol .mpick button small{font-size:.88rem;margin-top:2px}
 .sheet.vol .mpick .empty{grid-column:1/-1}
@@ -313,7 +313,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 75; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 76; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
