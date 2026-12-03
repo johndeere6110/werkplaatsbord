@@ -74,4 +74,5 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   keer insturen, script zet het apparaat (wpbApparaat) in een blad "monteurs" (apparaat, naam, sinds), daarna stuurt en
   bewaart de app de code niet meer; regel weghalen = weer gewoon lid; nieuwe code zetten laat goedgekeurde apparaten staan;
   bestaande monteur-apparaten bij de eerste sync vanzelf goedkeuren. Lost niet op: wie aan een goedgekeurde (werkplaats-)pc
-  zit is monteur, en het apparaatnummer is met F12 na te doen. Nog beslissen: blijft de werkplaats-pc monteur?
+  zit is monteur, en het apparaatnummer is met F12 na te doen. Besloten: de werkplaats-pc blijft monteur (de
+  monteurs gebruiken hem veel); het doel is dat de code daar niet meer af te lezen is.
