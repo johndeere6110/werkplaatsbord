@@ -69,3 +69,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Icoon: icon.svg is de bron (dakje met gekruiste steeksleutels); icon-192/512.png en apple-touch-icon.png (180) zijn
   daaruit gemaakt.
 - Push direct naar main, zonder pull request (GitHub Pages draait vanaf main).
+- Open (later bekijken, 3-12): monteurscode beter afschermen. Nu staat hij leesbaar in Instellingen (veld gMont) en gaat
+  hij bij elke sync mee (GET &monteur=, POST monteur), dus zichtbaar met F12. Voorstel: per apparaat goedkeuren: code één
+  keer insturen, script zet het apparaat (wpbApparaat) in een blad "monteurs" (apparaat, naam, sinds), daarna stuurt en
+  bewaart de app de code niet meer; regel weghalen = weer gewoon lid; nieuwe code zetten laat goedgekeurde apparaten staan;
+  bestaande monteur-apparaten bij de eerste sync vanzelf goedkeuren. Lost niet op: wie aan een goedgekeurde (werkplaats-)pc
+  zit is monteur, en het apparaatnummer is met F12 na te doen. Nog beslissen: blijft de werkplaats-pc monteur?
