@@ -79,3 +79,11 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Open (later, samen met de monteurscode doen): knop "+ Machine toevoegen" staat nu helemaal onderaan het tabblad Machines
   (in de actions-rij met "Alles als PDF", renderMachines). Monteurs willen hem bovenaan: tussen de zoekbalk (#mzoek) en
   het blok Keuringen. Alleen voor monteurs (tabblad Machines is er alleen voor hen).
+- Open (deze week, 3-12): op 3-12 bleek er geen trigger te staan (Apps Script > Triggers leeg), dus dagelijks() draaide
+  niet: geen ochtendmeldingen en geen overzicht, alleen dringende storingen (die gaan direct bij doPost). Oplossing:
+  meldingenInstellen opnieuw uitvoeren. Twee dingen nog te doen:
+  1. Waarschuwing als de ochtendcontrole stilvalt: dagelijks() zet scripteigenschap DAGELIJKS_T = nu, GET geeft die mee;
+     de app toont in Instellingen (alleen monteurs) een waarschuwing als die meer dan een paar uur oud is (zonder veld =
+     ouder script: niks tonen).
+  2. weekoverzichtNu pusht naar iedereen met keuring = ja, ook als week = 'nee'; die krijgt dan alleen de algemene melding
+     "Er is iets nieuws" (berichtenVoor_ filtert het overzicht weg). Filter in weekoverzichtNu ook op weekDag_(r) niet leeg.
