@@ -91,5 +91,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   push.uur = getal, blad telefoons kolom uur, abonneer_ accepteert alleen /^\d{1,2}$/). Liever een veld om te typen
   (bv. "7:15", "715", "7.15", "7") dat bij verlaten afrondt naar het dichtstbijzijnde kwartier. Let op: de trigger draait nu
   elk uur op een minuut die Google kiest ("7:00" = ergens tussen 7 en 8); voor kwartieren everyMinutes(15) en in dagelijks()
-  uur + minuut vergelijken (zwaar werk als bereken_ maar één keer per uur doen), oude waarden (alleen uur) blijven werken,
-  oudere app-versies sturen nog een getal.
+  uur + minuut vergelijken, oude waarden (alleen uur) blijven werken, oudere app-versies sturen nog een getal. Rekenwerk
+  (bereken_, GEMELD, berichten maken, weekoverzicht) één keer per dag: in de eerste run vanaf 4:00 die het vandaag nog niet
+  deed (scripteigenschap met dagNr, zoals WEEK_GEMAAKT; mislukt een run, dan doet de volgende het). Vóór de vroegste
+  kiesbare tijd (5:00). Gevolg: iets wat overdag bijkomt (bv. nieuwe keuring die over 5 dagen verloopt) komt de volgende
+  ochtend. De andere runs alleen kijken wie nu aan de beurt is en pushen.
