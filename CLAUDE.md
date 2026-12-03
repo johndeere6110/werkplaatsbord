@@ -87,3 +87,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
      ouder script: niks tonen).
   2. weekoverzichtNu pusht naar iedereen met keuring = ja, ook als week = 'nee'; die krijgt dan alleen de algemene melding
      "Er is iets nieuws" (berichtenVoor_ filtert het overzicht weg). Filter in weekoverzichtNu ook op weekDag_(r) niet leeg.
+- Open (wens 3-12): tijd van de ochtendmelding per kwartier (nu alleen hele uren: select #pUur in instellingen, 5:00-22:00,
+  push.uur = getal, blad telefoons kolom uur, abonneer_ accepteert alleen /^\d{1,2}$/). Liever een veld om te typen
+  (bv. "7:15", "715", "7.15", "7") dat bij verlaten afrondt naar het dichtstbijzijnde kwartier. Let op: de trigger draait nu
+  elk uur op een minuut die Google kiest ("7:00" = ergens tussen 7 en 8); voor kwartieren everyMinutes(15) en in dagelijks()
+  uur + minuut vergelijken (zwaar werk als bereken_ maar één keer per uur doen), oude waarden (alleen uur) blijven werken,
+  oudere app-versies sturen nog een getal.
