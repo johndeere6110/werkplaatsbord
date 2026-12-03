@@ -193,6 +193,15 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 .mpick button small{display:block;font-weight:400;color:var(--muted);font-size:.76rem}
 .mpick button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .mpick button[aria-pressed="true"] small{color:inherit;opacity:.75}
+/* Stand doorgeven: venster over (bijna) de hele hoogte, de lijst vult de ruimte, grotere knoppen om op te tikken */
+.sheet.vol{height:92%;grid-template-rows:auto 1fr}
+.sheet.vol>.field{grid-template-rows:auto auto 1fr;min-height:0}
+.sheet.vol .mpick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));align-content:start;max-height:none;min-height:0;gap:8px}
+.sheet.vol .mpick button{font-size:1.05rem;padding:10px 13px;min-height:58px}
+.sheet.vol .mpick button small{font-size:.88rem;margin-top:2px}
+.sheet.vol .mpick .empty{grid-column:1/-1}
+.sheet.stand .urenin input{font-size:1.7rem;font-weight:600;min-height:62px;padding-top:6px;padding-bottom:6px}
+.sheet.stand .urenin .punt{font-size:1.8rem}
 .prio{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .prio button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px 10px;font-weight:500;min-height:50px}
 .prio button[aria-pressed="true"][data-p="dringend"]{border-color:var(--urgent);background:var(--urgent-soft);color:var(--urgent)}
@@ -235,7 +244,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 .sheet.slepen{outline:3px dashed var(--busy);outline-offset:-8px;background:var(--busy-soft)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--accent);color:var(--on-accent);padding:9px 16px;border-radius:999px;font-weight:500;font-size:.92rem;max-width:calc(100% - 32px);text-align:center}
 /* pc/tablet: venster in het midden, dan klik je er minder snel naast */
-@media (min-width:700px) and (min-height:520px){.overlay{align-items:center;padding:24px}.sheet{border-radius:16px;max-height:88vh;padding-bottom:20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}}
+@media (min-width:700px) and (min-height:520px){.overlay{align-items:center;padding:24px}.sheet{border-radius:16px;max-height:88vh;padding-bottom:20px;box-shadow:0 10px 40px rgba(0,0,0,.25)}.sheet.vol{height:min(88vh,820px)}}
 /* afdrukken / PDF: alleen #printRoot, altijd licht */
 #printRoot{display:none}
 @media print{
@@ -304,7 +313,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 74; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 75; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1628,6 +1637,7 @@ function urenDoorgeven() {
     const q = ov.querySelector("#uq"), pick = ov.querySelector("#upick");
     const teken = () => { const z = q.value.trim().toLowerCase(), l = lijst.filter(m => zoekPast(m, z));
       pick.innerHTML = l.length ? l.map(m => `<button type="button" data-m="${esc(m.id)}">${esc(m.naam)}<small>${m.nr ? esc(m.nr) + " · " : ""}${m.uren != null ? nf(m.uren) + " " + eh(m) : "geen stand"}</small></button>`).join("") : '<p class="empty">Niks gevonden.</p>'; };
+    ov.querySelector(".sheet").classList.add("vol");
     teken(); q.addEventListener("input", teken);
     pick.addEventListener("click", e => { const b = e.target.closest("[data-m]"); if (b) urenForm(b.dataset.m); });
   });
@@ -1794,6 +1804,7 @@ function urenForm(mid) {
     <p class="err" id="err" hidden></p>
     <button class="btn primary groot" id="uOk">Opslaan</button>`, ov => {
     let gewaarschuwd = false;
+    ov.querySelector(".sheet").classList.add("stand");
     ov.querySelector("#uOk").onclick = () => {
       const u = urenUit(ov, "uu"), err = ov.querySelector("#err");
       if (u == null) { err.textContent = "Vul een getal in."; err.hidden = false; return; }
