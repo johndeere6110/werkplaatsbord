@@ -108,7 +108,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Open (3-12, backup, voorstel): nu zijn er versiegeschiedenis, prullenbak (30 dagen) en de kopie op elke telefoon (stap 4
   in syncNu zet wat in de groep ontbreekt terug). Dat dekt niet: een foute wijziging (die gaat naar iedereen), foto's en
   rapporten (alleen Drive), de hele sheet weg (script, scripteigenschappen en blad telefoons zitten eraan vast) en het
-  Google-account kwijt. Voorstel: in het rekenrondje van 4:00 een nieuwe spreadsheet "Werkplaatsbord backup <datum>" in de
-  map "Werkplaatsbord backups" (SpreadsheetApp.create + copyTo van blad data en telefoons, dus zonder script-kopie);
-  bewaren: laatste 14 dagen + de eerste van elke maand. Optioneel buiten Google: Home Assistant haalt 's nachts de GET
-  (met code) op en zet de JSON op eigen schijf/NAS. Codes zelf in een wachtwoordmanager. Foto's voorlopig niet apart.
+  Google-account kwijt. Besloten (4-12): in het script, in het rekenrondje van 4:00 een nieuwe spreadsheet
+  "Werkplaatsbord backup <datum>" in de map "Werkplaatsbord backups" (SpreadsheetApp.create + copyTo van blad data en
+  telefoons, dus zonder script-kopie); bewaren: laatste 14 dagen + de eerste van elke maand (oudere opruimen). Google Drive
+  kan dat niet zelf. Geen kopie buiten Google (geen HA/NAS/Takeout, misschien later). Foto's niet apart. Tegen account
+  kwijt: de eigenaar zet zelf tweestapsverificatie aan op het Google-account.
