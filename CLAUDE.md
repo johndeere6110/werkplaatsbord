@@ -112,4 +112,4 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   "Werkplaatsbord backup <datum>" in de map "Werkplaatsbord backups" (SpreadsheetApp.create + copyTo van blad data en
   telefoons, dus zonder script-kopie); bewaren: laatste 14 dagen + de eerste van elke maand (oudere opruimen). Google Drive
   kan dat niet zelf. Geen kopie buiten Google (geen HA/NAS/Takeout, misschien later). Foto's niet apart. Tegen account
-  kwijt: de eigenaar zet zelf tweestapsverificatie aan op het Google-account.
+  kwijt: tweestapsverificatie staat aan op het Google-account (gedaan 4-12).
