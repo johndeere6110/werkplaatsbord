@@ -39,9 +39,18 @@ function codeOk_(c) {
 }
 // Monteurs: scripteigenschap MONTEURSCODE. Leeg = iedereen monteur (zoals vroeger). Gewone leden mogen alleen storingen
 // melden en aanvullen, hun eigen storing afvinken (en het eerste uur aanpassen/weghalen) en een urenstand doorgeven.
-function monteurOk_(c) {
+// Per apparaat: wie één keer de goede code stuurt, komt in blad "monteurs" (apparaat, naam, sinds); daarna hoeft de app
+// de code niet meer te bewaren of mee te sturen. Regel weghalen = weer gewoon lid. Een nieuwe code laat die regels staan.
+const MONTBLAD = 'monteurs', MONTKOP = ['apparaat', 'naam', 'sinds'];
+function monteurVan_(app, code, naam) {
   const m = PropertiesService.getScriptProperties().getProperty('MONTEURSCODE');
-  return !m || String(c || '').trim() === m.trim();
+  if (!m) return true;
+  app = String(app || '').trim();
+  const geldig = /^a_[A-Za-z0-9]{4,40}$/.test(app), sh = geldig ? blad_(MONTBLAD, MONTKOP) : null;
+  if (geldig && sh.getDataRange().getValues().slice(1).some(function (r) { return String(r[0]).trim() === app; })) return true;
+  if (String(code || '').trim() !== m.trim()) return false;
+  if (geldig) sh.appendRow([app, tekst_(String(naam || '').slice(0, 40)), new Date()]);
+  return true;
 }
 function rollenAan_() { return !!PropertiesService.getScriptProperties().getProperty('MONTEURSCODE'); }
 function magLid_(r, oud) {
@@ -84,6 +93,9 @@ function voegSamen_(bron, doel) {
   if (!doel.thumb && bron.thumb) { doel.thumb = bron.thumb; anders = true; }
   return anders;
 }
+// Vrije tekst in een cel: begint hij met = + - of @, dan maakt Google Sheets er een formule van. Met een ' ervoor blijft het
+// gewone tekst (de ' zie je niet en komt niet mee bij getValues).
+function tekst_(s) { const t = String(s == null ? '' : s); return /^[=+\-@]/.test(t) ? "'" + t : t; }
 function antwoord_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -102,7 +114,8 @@ function doGet(e) {
     const weg = !!String(r[6]).trim();
     rijen.push({ id: String(r[0]), soort: String(r[1]), van: String(r[3]), gewijzigd: Number(r[4]) || 0, weg: weg, data: weg ? '' : String(r[7]) });
   }
-  const uit = { ok: true, rijen: rijen, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: Date.now(), rollen: rollenAan_(), monteur: monteurOk_(p.monteur) };
+  const uit = { ok: true, rijen: rijen, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: Date.now(), rollen: rollenAan_(), monteur: monteurVan_(p.apparaat, p.monteur, p.naam), apparaatRol: true,
+    dagelijks: Number(PropertiesService.getScriptProperties().getProperty('DAGELIJKS_T')) || 0 };
   if (p.apparaat) uit.aangemeld = !!telefoon_(String(p.apparaat)); // telefoon staat (nog) in blad "telefoons"
   return antwoord_(uit);
 }
@@ -121,7 +134,7 @@ function doPost(e) {
     if (b.abonnement) return antwoord_(abonneer_(String(b.apparaat || ''), b.abonnement));
     if (b.afmelden) return antwoord_(afmelden_(String(b.apparaat || '')));
     if (b.testmelding) return antwoord_(testmelding_(String(b.apparaat || '')));
-    const dringend = [], isMonteur = monteurOk_(b.monteur);
+    const dringend = [], isMonteur = monteurVan_(b.apparaat, b.monteur, b.naam);
     const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), waar = {};
     for (let i = 1; i < v.length; i++) if (v[i][0]) waar[String(v[i][0])] = i + 1;
     // Bestaande regels meteen bijwerken; nieuwe regels verzamelen en in één keer onderaan zetten (veel sneller dan appendRow)
@@ -143,7 +156,7 @@ function doPost(e) {
       const isSt = r.soort === 'storing' && !r.weg && r.data && oud && !String(oud[6]).trim();
       let od = null; if (isSt) { try { od = JSON.parse(String(oud[7])); } catch (x) { od = null; } }
       if (oud && g < oudG) {                              // er staat al iets nieuwers
-        if (od && voegSamen_(r.data, od)) zet(n, id, [oud[0], oud[1], oud[2], oud[3], oudG + 1, new Date(), '', JSON.stringify(od).slice(0, 49000)]);
+        if (od && voegSamen_(r.data, od)) zet(n, id, [oud[0], oud[1], tekst_(oud[2]), tekst_(oud[3]), oudG + 1, new Date(), '', JSON.stringify(od).slice(0, 49000)]);
         return;
       }
       if (od && voegSamen_(od, r.data)) g = Math.max(g, oudG) + 1;
@@ -152,11 +165,11 @@ function doPost(e) {
       if (!oud && !r.weg && r.soort === 'storing' && d.prio === 'dringend' && d.status !== 'klaar' && Number(d.t) > Date.now() - DAG) dringend.push(d);
       if (oudWeg && oudWeg !== 'verwijderd') return;      // door jou weggehaald in de sheet: blijft weg
       if (r.weg) {
-        zet(n, id, oud ? [oud[0], oud[1], oud[2], oud[3], g, new Date(), 'verwijderd', oud[7]]
-          : [id, String(r.soort), '', String(r.van || '').slice(0, 40), g, new Date(), 'verwijderd', '']);
+        zet(n, id, oud ? [oud[0], oud[1], tekst_(oud[2]), tekst_(oud[3]), g, new Date(), 'verwijderd', oud[7]]
+          : [id, String(r.soort), '', tekst_(String(r.van || '').slice(0, 40)), g, new Date(), 'verwijderd', '']);
         return;
       }
-      zet(n, id, [id, String(r.soort), String(r.omschrijving || '').slice(0, 300), String(r.van || '').slice(0, 40),
+      zet(n, id, [id, String(r.soort), tekst_(String(r.omschrijving || '').slice(0, 300)), tekst_(String(r.van || '').slice(0, 40)),
         g, new Date(), '', JSON.stringify(r.data || {}).slice(0, 49000)]);
     });
     if (nieuw.length) sh.getRange(sh.getLastRow() + 1, 1, nieuw.length, KOP.length).setValues(nieuw);
@@ -238,7 +251,7 @@ function terugzetten() {
   const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), nu = Date.now(), log = [];
   const zetTerug = function (i, d) {
     d.terug = nu;
-    const rij = [v[i][0], v[i][1], String(v[i][2]), String(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)];
+    const rij = [v[i][0], v[i][1], tekst_(v[i][2]), tekst_(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)];
     sh.getRange(i + 1, 1, 1, KOP.length).setValues([rij]); v[i] = rij;
   };
   const lees = function (i) { try { return JSON.parse(String(v[i][7])); } catch (x) { return null; } };
@@ -316,7 +329,7 @@ function overschrevenTerugzetten() {
       });
       if (gedaan.length) {
         d.terug = nu;
-        sh.getRange(i + 1, 1, 1, KOP.length).setValues([[v[i][0], v[i][1], String(v[i][2]), String(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)]]);
+        sh.getRange(i + 1, 1, 1, KOP.length).setValues([[v[i][0], v[i][1], tekst_(v[i][2]), tekst_(v[i][3]), nu + i, new Date(), '', JSON.stringify(d)]]);
         log.push('Teruggezet ' + (d.nr ? d.nr + ' ' : '') + d.naam + ': ' + gedaan.join(', '));
       }
     }
@@ -393,8 +406,8 @@ function overzicht_() {
       const r = v[i];
       if (!r[0] || String(r[6]).trim() || String(r[1]) !== 'storing') continue;
       const d = leesData(r); if (!d || d.status === 'klaar') continue;
-      open.push([d.machineId ? (machines[d.machineId] || '?') : (d.machineVrij || 'Overig'), d.tekst || '', d.prio === 'dringend' ? 'dringend' : 'als er tijd is',
-        d.door || '', d.t ? new Date(d.t) : '', (d.fotos || []).length]);
+      open.push([tekst_(d.machineId ? (machines[d.machineId] || '?') : (d.machineVrij || 'Overig')), tekst_(d.tekst || ''), d.prio === 'dringend' ? 'dringend' : 'als er tijd is',
+        tekst_(d.door || ''), d.t ? new Date(d.t) : '', (d.fotos || []).length]);
     }
     open.sort(function (a, b) { return (a[2] === 'dringend' ? 0 : 1) - (b[2] === 'dringend' ? 0 : 1) || String(a[0]).localeCompare(String(b[0])); });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -435,12 +448,27 @@ function weekDag_(r) { const w = String(r[12] == null ? '' : r[12]).trim(); retu
 function wilOverzicht_(week, dag) { return !!week && (week === 'dag' || dag === '*' || week === dag); }
 // schatting: 'ja' (of leeg) = onderhoud rekenen met een geschatte urenstand van nu als de stand oud is; 'nee' = met de stand zelf
 function variant_(r) { return String(r[11] == null ? '' : r[11]).trim() === 'nee' ? 'zonder' : 'met'; }
-// uur: hoe laat de ochtendmelding komt (0-23, leeg = 7). Werkt pas als de trigger elk uur draait (meldingenInstellen,
-// zet scripteigenschap ELK_UUR); met de oude trigger (één keer om 7 uur) krijgt iedereen hem dan.
+// uur: hoe laat de ochtendmelding komt: een heel uur (7) of een kwartier ("7:15"); leeg = 7:00. Werkt pas als de trigger
+// vaker draait (meldingenInstellen zet ELK_UUR); met de oude trigger (één keer om 7 uur) krijgt iedereen hem dan.
+// Vanaf die tijd: de eerste run daarna pusht (de trigger loopt elk kwartier op een minuut die Google kiest).
+function tijdMin_(v) { // minuten na middernacht
+  if (v instanceof Date) { const t = Utilities.formatDate(v, SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone(), 'H:mm').split(':'); return Number(t[0]) * 60 + Math.round(Number(t[1]) / 15) * 15; }
+  const m = /^(\d{1,2})(?:[:.](\d{1,2}))?$/.exec(String(v == null ? '' : v).trim());
+  if (!m || Number(m[1]) > 23) return 7 * 60;
+  return Number(m[1]) * 60 + Math.min(45, Math.round(Number(m[2] || 0) / 15) * 15);
+}
+function nuMin_() { const t = Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'H:m').split(':'); return Number(t[0]) * 60 + Number(t[1]); }
 function uurOk_(r) {
   if (PropertiesService.getScriptProperties().getProperty('ELK_UUR') !== '1') return true;
-  const u = String(r[10]).trim() === '' || r[10] == null ? 7 : Number(r[10]);
-  return Number(Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'H')) === u;
+  const n = nuMin_(), t = tijdMin_(r[10]);
+  return n >= t && n < t + 180; // tot 3 uur erna (lukte de push niet, dan niet de hele dag elk kwartier opnieuw)
+}
+// Wat de app stuurt (getal = heel uur, of "7:15") netjes voor de sheet: heel uur als getal, anders tekst met ' ervoor
+function tijdCel_(u) {
+  if (/^\d{1,2}$/.test(String(u)) && Number(u) < 24) return Number(u);
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(u || ''));
+  if (!m || Number(m[1]) > 23 || [0, 15, 30, 45].indexOf(Number(m[2])) < 0) return 7;
+  return Number(m[2]) ? "'" + Number(m[1]) + ':' + m[2] : Number(m[1]);
 }
 // dagen: cijfers 1 (ma) t/m 7 (zo) waarop deze telefoon meldingen wil; leeg = elke dag
 function vandaagDag_() { return Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'u'); }
@@ -455,18 +483,18 @@ const SITE_URL = 'https://johndeere6110.github.io/werkplaatsbord/';
 // Eén keer met de hand uitvoeren: geeft het script toestemming om meldingen te versturen en zet de ochtendcontrole aan.
 function meldingenInstellen() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'dagelijks') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('dagelijks').timeBased().everyHours(1).create(); // elk uur: iedereen krijgt hem op zijn eigen tijd
+  ScriptApp.newTrigger('dagelijks').timeBased().everyMinutes(15).create(); // elk kwartier: iedereen krijgt hem op zijn eigen tijd
   PropertiesService.getScriptProperties().setProperty('ELK_UUR', '1');
   vapid_(); blad_(TELBLAD, TELKOP);
-  Logger.log('Klaar: elk uur een controle, iedereen krijgt de melding op zijn eigen tijd. Implementeer nu een nieuwe versie (zie handleiding).');
+  Logger.log('Klaar: elk kwartier een controle, iedereen krijgt de melding op zijn eigen tijd. Implementeer nu een nieuwe versie (zie handleiding).');
 }
 
 function abonneer_(app, a) {
   if (!/^a_[A-Za-z0-9]{4,40}$/.test(app) || !a || !/^https:\/\/[^\s"]{10,800}$/.test(String(a.endpoint || ''))) return { ok: false, fout: 'abonnement' };
   const sh = telBlad_(), v = sh.getDataRange().getValues();
   const dagen = /^[1-7]{1,7}$/.test(String(a.dagen || '')) ? String(a.dagen) : '1234567';
-  const uur = /^\d{1,2}$/.test(String(a.uur)) && Number(a.uur) < 24 ? Number(a.uur) : 7;
-  const rij = [app, String(a.naam || '').slice(0, 40), String(a.endpoint), String(a.p256dh || '').slice(0, 200), String(a.auth || '').slice(0, 100),
+  const uur = tijdCel_(a.uur);
+  const rij = [app, tekst_(String(a.naam || '').slice(0, 40)), String(a.endpoint), String(a.p256dh || '').slice(0, 200), String(a.auth || '').slice(0, 100),
     a.dringend ? 'ja' : 'nee', a.keuring ? 'ja' : 'nee', new Date(), dagen, Date.now(), uur, a.schatting === false ? 'nee' : 'ja',
     /^([1-7]|dag|nee)$/.test(String(a.week)) ? String(a.week) : '1'];
   for (let i = 1; i < v.length; i++) if (String(v[i][0]) === app) { rij[9] = Number(v[i][9]) || Date.now(); sh.getRange(i + 1, 1, 1, TELKOP.length).setValues([rij]); return { ok: true }; }
@@ -531,8 +559,23 @@ function meldDringend_(lijst, app, v) {
 
 // Elke ochtend (trigger van meldingenInstellen): keuringen die gaan verlopen en onderhoud dat te laat is.
 // Per keuring een melding bij de eerste waarschuwing, 14 en 7 dagen van tevoren, de dag ervoor, op de dag zelf en als hij verlopen is.
+// De trigger draait elk kwartier. Het rekenwerk (en de backup) één keer per dag, in de eerste run vanaf REKEN_UUR die het
+// vandaag nog niet deed; mislukt die, dan doet de volgende het. Elke run: tijdstip onthouden (de app waarschuwt als het
+// stilvalt) en pushen naar wie aan de beurt is.
+const REKEN_UUR = 4;
 function dagelijks() {
-  const props = PropertiesService.getScriptProperties(), x = bereken_();
+  const props = PropertiesService.getScriptProperties(), vandaag = String(dagNr_(Date.now()));
+  props.setProperty('DAGELIJKS_T', String(Date.now()));
+  if (Math.floor(nuMin_() / 60) >= REKEN_UUR) {
+    if (props.getProperty('BEREKEND') !== vandaag) { rekenen_(props); props.setProperty('BEREKEND', vandaag); }
+    if (props.getProperty('BACKUP_GEMAAKT') !== vandaag) {
+      try { backup_(); props.setProperty('BACKUP_GEMAAKT', vandaag); } catch (e) { Logger.log('Backup lukte niet: ' + e); }
+    }
+  }
+  pushRonde_(props);
+}
+function rekenen_(props) {
+  const x = bereken_();
   props.setProperty('GEMELD', JSON.stringify(x.nieuw));
   const regels = x.regels, met = x.met, zonder = x.zonder;
   const stuur = function (l, variant) {
@@ -543,13 +586,12 @@ function dagelijks() {
   };
   if (met.join('\n') === zonder.join('\n')) stuur(regels.concat(met)); // geen verschil: één bericht voor iedereen
   else { stuur(regels.concat(met), 'met'); stuur(regels.concat(zonder), 'zonder'); }
-  // Weekoverzicht: één keer per dag maken, alleen als er een telefoon is die hem vandaag wil
-  const dagW = vandaagDag_(), vandaag = dagNr_(Date.now());
-  if (props.getProperty('WEEK_GEMAAKT') !== String(vandaag)) {
-    props.setProperty('WEEK_GEMAAKT', String(vandaag));
-    const wil = telBlad_().getDataRange().getValues().slice(1).some(function (r) { return r[0] && String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), dagW); });
-    if (wil) weekoverzicht_(x.weekK, x.weekMet, x.weekZonder, dagW);
-  }
+  // Weekoverzicht: alleen als er een telefoon is die hem vandaag wil
+  const dagW = vandaagDag_();
+  const wil = telBlad_().getDataRange().getValues().slice(1).some(function (r) { return r[0] && String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), dagW); });
+  if (wil) weekoverzicht_(x.weekK, x.weekMet, x.weekZonder, dagW);
+}
+function pushRonde_(props) {
   // Elke telefoon die vandaag aan staat en nog berichten heeft die hij niet kreeg (ook van zijn vrije dagen) krijgt een push
   let l = []; try { l = JSON.parse(props.getProperty('BERICHTEN') || '[]'); } catch (e) {}
   pushNaar_(function (r) {
@@ -558,6 +600,35 @@ function dagelijks() {
     return l.some(function (b) { return b.t > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
   });
 }
+// ---------- Backup: elke nacht blad data als CSV in de map "Werkplaatsbord backups" ----------
+// Geen kopie van de hele spreadsheet: dan gaat het script mee, en een nieuwe spreadsheet maken mag het script niet
+// (@OnlyCurrentDoc). Openen: in Drive rechtsklikken > Openen met > Google Spreadsheets.
+// Bewaard: de laatste 14 dagen en van elke maand de backup van de 1e.
+const BACKUPMAP = 'Werkplaatsbord backups';
+function backup_() {
+  const props = PropertiesService.getScriptProperties();
+  let map = null;
+  const id = props.getProperty('BACKUPMAP_ID');
+  if (id) { try { map = DriveApp.getFolderById(id); if (map.isTrashed()) map = null; } catch (x) { map = null; } }
+  if (!map) { const it = DriveApp.getFoldersByName(BACKUPMAP); map = it.hasNext() ? it.next() : DriveApp.createFolder(BACKUPMAP); props.setProperty('BACKUPMAP_ID', map.getId()); }
+  const datum = Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'yyyy-MM-dd'), naam = 'Werkplaatsbord backup ' + datum + '.csv';
+  const cel = function (x) {
+    const t = x instanceof Date ? Utilities.formatDate(x, 'Europe/Amsterdam', 'yyyy-MM-dd HH:mm:ss') : String(x == null ? '' : x);
+    return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  };
+  const csv = blad_(BLAD, KOP).getDataRange().getValues().map(function (r) { return r.map(cel).join(','); }).join('\r\n');
+  const oud = map.getFilesByName(naam); while (oud.hasNext()) oud.next().setTrashed(true); // vandaag al eens gemaakt
+  map.createFile(Utilities.newBlob(csv, 'text/csv', naam));
+  // Opruimen
+  const grens = Utilities.formatDate(new Date(Date.now() - 14 * DAG), 'Europe/Amsterdam', 'yyyy-MM-dd'), it = map.getFiles();
+  while (it.hasNext()) {
+    const f = it.next(), m = /^Werkplaatsbord backup (\d{4}-\d{2}-(\d{2}))\.csv$/.exec(f.getName());
+    if (m && m[1] < grens && m[2] !== '01') f.setTrashed(true);
+  }
+}
+// Uitproberen: kies deze functie en klik op Uitvoeren.
+function backupNu() { backup_(); Logger.log('Backup gemaakt in de map "' + BACKUPMAP + '".'); }
+
 // Wat er te melden is: nieuwe stappen (keuring bijna verlopen, onderhoud binnenkort / te laat; nieuw = wat al gemeld is)
 // en voor het weekoverzicht alles wat nu te laat is
 function bereken_() {
@@ -630,7 +701,7 @@ function weekoverzichtNu() {
   let l = []; try { l = JSON.parse(PropertiesService.getScriptProperties().getProperty('BERICHTEN') || '[]'); } catch (e) {}
   const nieuw = l.filter(function (b) { return b.soort === 'week' && b.t >= voor; });
   if (!nieuw.length) { Logger.log('Er is niks te laat: geen weekoverzicht.'); return; }
-  const codes = pushNaar_(function (r) { return String(r[6]) === 'ja'; });
+  const codes = pushNaar_(function (r) { return String(r[6]) === 'ja' && !!weekDag_(r); }); // niet wie het overzicht uit heeft
   Logger.log('Weekoverzicht verstuurd naar ' + codes.length + ' telefoon(s):\n' + nieuw.map(function (b) { return b.titel + '\n' + b.tekst; }).join('\n---\n'));
 }
 // Gemiddeld gebruik (uren per dag) uit de metingen van de laatste 2 jaar, na een eventuele vervangen urenklok; met jaargetijden
