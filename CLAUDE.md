@@ -113,3 +113,14 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   telefoons, dus zonder script-kopie); bewaren: laatste 14 dagen + de eerste van elke maand (oudere opruimen). Google Drive
   kan dat niet zelf. Geen kopie buiten Google (geen HA/NAS/Takeout, misschien later). Foto's niet apart. Tegen account
   kwijt: tweestapsverificatie staat aan op het Google-account (gedaan 4-12).
+- Volgorde voor de open punten (in één sessie; script eerst, want de app leunt erop):
+  1. Script, klein: formules tegenhouden (' ervoor) en weekoverzichtNu-filter (week niet 'nee').
+  2. Script, ochtendcontrole: rekenwerk één keer per dag vanaf 4:00 (dagNr-eigenschap), in datzelfde rondje de backup
+     (14 dagen + 1e van de maand) en DAGELIJKS_T = nu; GET geeft DAGELIJKS_T mee.
+  3. Script, kwartier: meldingenInstellen -> everyMinutes(15); dagelijks() vergelijkt uur + minuut; abonneer_ accepteert
+     "7:15" en nog steeds een getal (oude app-versies).
+  4. App: waarschuwing in Instellingen als DAGELIJKS_T oud is; tijdveld per kwartier (typen + afronden) i.p.v. #pUur.
+  5. App: pijltjes bij .cats; "+ Machine toevoegen" bovenaan het tabblad Machines.
+  6. Script + app: monteurscode per apparaat goedkeuren (grootste klus, als laatste).
+  Daarna: VERSIE en CACHE één keer ophogen, testen, pushen; de eigenaar plakt het script, implementeert een nieuwe versie
+  en voert meldingenInstellen opnieuw uit (nieuwe trigger elk kwartier). Klare punten uit deze lijst halen.
