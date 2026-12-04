@@ -6,8 +6,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Taal in de app: Nederlands, komma als decimaalteken, informeel en kort.
 - Opslag: localStorage wordt gedeeld met de Perceelkaart en de Zaaihulp (zelfde github.io-domein). Alleen sleutels die
   met "wpb" beginnen: wpbData ({machines, meldingen, onderhoud, keuringen, meta, dirty}), wpbNaam, wpbGroep ({code, aan}),
-  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen}: monteurscode en laatste antwoord van het script), wpbPush
-  ({aan, dringend, keuring, schatting (onderhoudsmelding met geschatte urenstand, standaard aan), dagen ("1234567", 1 = ma), week ("1"-"7", "dag" of "nee"), endpoint, vapid, t}). Verander bestaande
+  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen, apparaatRol}: monteurscode (leeg zodra het script het apparaat heeft goedgekeurd) en laatste antwoord van het script), wpbPush
+  ({aan, dringend, keuring, schatting (onderhoudsmelding met geschatte urenstand, standaard aan), dagen ("1234567", 1 = ma), uur (tijd ochtendmelding: heel uur als getal, anders "7:15"; tijdLees rondt af op een kwartier, 5:00-22:00), week ("1"-"7", "dag" of "nee"), endpoint, vapid, t}). Verander bestaande
   sleutels niet. Foto's (1600 px, jpeg 0,8, data-URL) staan in IndexedDB: database "werkplaatsbord", store "fotos", sleutel = foto-id (f_...).
   Een storing heeft ook thumb: mini-voorbeeld (200 px) van de eerste foto, voor de lijst; alleen tonen als isBeeld().
 - Records: storing {id s_..., machineId of machineVrij, tekst, prio dringend|tijd, status open|klaar, door, fotos [id],
@@ -46,13 +46,22 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   Blad telefoons heeft ook week (dag 1-7 van het overzicht van alles wat te laat is, 'dag' = elke dag, leeg = maandag, 'nee' = nooit;
   berichtenVoor_ geeft van de overzichten alleen het nieuwste;
   push.week in de app; bereken_() levert weekK/weekMet/weekZonder, weekoverzicht_ maakt een bericht soort 'week' met dag;
-  weekoverzichtNu() om uit te proberen), dagen, laatste push, uur en schatting (ja/nee; dagelijks() maakt bij verschil twee berichten met variant met/zonder) (tijd van de dagelijkse melding; trigger elk uur, scripteigenschap
-  ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger): geen push op een vrije dag; dagelijks() pusht elke telefoon die vandaag aan
+  weekoverzichtNu() om uit te proberen), dagen, laatste push, uur en schatting (ja/nee; dagelijks() maakt bij verschil twee berichten met variant met/zonder) (tijd van de dagelijkse melding: getal of 'H:MM' per kwartier; trigger elk kwartier (everyMinutes(15)), scripteigenschap
+  ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger; uurOk_: vanaf de tijd tot 3 uur erna): geen push op een vrije dag; dagelijks() pusht elke telefoon die vandaag aan
   staat en nog berichten heeft van na zijn laatste push (dus ook wat er op zijn vrije dagen gebeurde).
+  dagelijks() zet elke run DAGELIJKS_T = nu (GET geeft dagelijks; de app waarschuwt monteurs in Instellingen als die ouder is
+  dan 3 uur, controleWaarschuwing). Rekenwerk (rekenen_: bereken_, berichten, weekoverzicht) één keer per dag in de eerste run
+  vanaf 4:00 (scripteigenschap BEREKEND = dagNr), daarna backup_ (BACKUP_GEMAAKT): CSV van blad data "Werkplaatsbord backup
+  <datum>.csv" in de Drive-map "Werkplaatsbord backups" (BACKUPMAP_ID), bewaart 14 dagen + de 1e van elke maand; backupNu()
+  om uit te proberen. Geen spreadsheet-kopie: het script heeft @OnlyCurrentDoc. Vrije tekst in een cel gaat via tekst_ (' voor = + - @).
 - Rollen: scripteigenschap MONTEURSCODE (leeg = iedereen monteur). Gewone leden (isMonteur() false): geen tabblad Machines
   (knop wordt "Uren": urenDoorgeven), storingen melden, aanvullen (tekst erachter, foto's erbij), eigen storing afvinken,
   eigen storing het eerste uur aanpassen/weghalen (magStoring). Het script controleert het ook (magLid_) en geeft
-  geweigerd: [ids] terug; de app zet die terug naar wat in de groep staat. GET geeft rollen en monteur.
+  geweigerd: [ids] terug; de app zet die terug naar wat in de groep staat. GET geeft rollen, monteur en apparaatRol.
+  Monteur per apparaat (monteurVan_): blad "monteurs" (apparaat, naam, sinds); een apparaat met de goede code komt erin, daarna
+  stuurt en bewaart de app de code niet meer (veld gMont verdwijnt). Regel weghalen = weer gewoon lid; nieuwe code laat
+  goedgekeurde apparaten staan (bekend en geaccepteerd: het apparaat-id is met F12 na te doen; de werkplaats-pc blijft monteur). "+ Machine toevoegen" (#addMach) staat bovenaan het tabblad Machines. Categorierijen (.cats)
+  krijgen met een muis pijltjes ‹ › (catPijltjes, .catwrap met min-width:0, anders schuift de header-grid de pagina opzij).
 - Uitnodiging: installeren.html?groep=<code> zet wpbGroepUitnodiging; de app pakt die op bij starten,
   visibilitychange en het storage-event. De app zelf met ?groep=<code> werkt ook.
 - Urenstand is een momentopname: urenDatum(m) (urenT of afgeleid). Is die ouder dan een week, dan rekent ohStatus met een
@@ -69,58 +78,3 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Icoon: icon.svg is de bron (dakje met gekruiste steeksleutels); icon-192/512.png en apple-touch-icon.png (180) zijn
   daaruit gemaakt.
 - Push direct naar main, zonder pull request (GitHub Pages draait vanaf main).
-- Open (later bekijken, 3-12): monteurscode beter afschermen. Nu staat hij leesbaar in Instellingen (veld gMont) en gaat
-  hij bij elke sync mee (GET &monteur=, POST monteur), dus zichtbaar met F12. Voorstel: per apparaat goedkeuren: code één
-  keer insturen, script zet het apparaat (wpbApparaat) in een blad "monteurs" (apparaat, naam, sinds), daarna stuurt en
-  bewaart de app de code niet meer; regel weghalen = weer gewoon lid; nieuwe code zetten laat goedgekeurde apparaten staan;
-  bestaande monteur-apparaten bij de eerste sync vanzelf goedkeuren. Lost niet op: wie aan een goedgekeurde (werkplaats-)pc
-  zit is monteur, en het apparaatnummer is met F12 na te doen. Besloten: de werkplaats-pc blijft monteur (de
-  monteurs gebruiken hem veel); het doel is dat de code daar niet meer af te lezen is.
-- Open (later, samen met de monteurscode doen): knop "+ Machine toevoegen" staat nu helemaal onderaan het tabblad Machines
-  (in de actions-rij met "Alles als PDF", renderMachines). Monteurs willen hem bovenaan: tussen de zoekbalk (#mzoek) en
-  het blok Keuringen. Alleen voor monteurs (tabblad Machines is er alleen voor hen).
-- Open (deze week, 3-12): op 3-12 bleek er geen trigger te staan (Apps Script > Triggers leeg), dus dagelijks() draaide
-  niet: geen ochtendmeldingen en geen overzicht, alleen dringende storingen (die gaan direct bij doPost). Oplossing:
-  meldingenInstellen opnieuw uitvoeren. Twee dingen nog te doen:
-  1. Waarschuwing als de ochtendcontrole stilvalt: dagelijks() zet scripteigenschap DAGELIJKS_T = nu, GET geeft die mee;
-     de app toont in Instellingen (alleen monteurs) een waarschuwing als die meer dan een paar uur oud is (zonder veld =
-     ouder script: niks tonen).
-  2. weekoverzichtNu pusht naar iedereen met keuring = ja, ook als week = 'nee'; die krijgt dan alleen de algemene melding
-     "Er is iets nieuws" (berichtenVoor_ filtert het overzicht weg). Filter in weekoverzichtNu ook op weekDag_(r) niet leeg.
-- Open (wens 3-12): tijd van de ochtendmelding per kwartier (nu alleen hele uren: select #pUur in instellingen, 5:00-22:00,
-  push.uur = getal, blad telefoons kolom uur, abonneer_ accepteert alleen /^\d{1,2}$/). Liever een veld om te typen
-  (bv. "7:15", "715", "7.15", "7") dat bij verlaten afrondt naar het dichtstbijzijnde kwartier. Let op: de trigger draait nu
-  elk uur op een minuut die Google kiest ("7:00" = ergens tussen 7 en 8); voor kwartieren everyMinutes(15) en in dagelijks()
-  uur + minuut vergelijken, oude waarden (alleen uur) blijven werken, oudere app-versies sturen nog een getal. Rekenwerk
-  (bereken_, GEMELD, berichten maken, weekoverzicht) één keer per dag: in de eerste run vanaf 4:00 die het vandaag nog niet
-  deed (scripteigenschap met dagNr, zoals WEEK_GEMAAKT; mislukt een run, dan doet de volgende het). 4:00 = vóór de
-  vroegste kiesbare tijd (5:00). Besloten (3-12): geen tweede keer om 12:00, iedereen heeft zijn melding 's ochtends, dus
-  wat overdag bijkomt komt toch pas de volgende ochtend. De andere runs alleen kijken wie nu aan de beurt is en pushen.
-- Open (wens 3-12): de categorierijen (.cats: #mcats in het tabblad Machines, #fcats bij melden "Welke machine?") schuiven
-  alleen opzij met vegen of een muis die opzij kan; met een gewone muis kom je niet bij de rest. Besloten (3-12): één rij
-  houden met pijltjes ‹ › aan de zijkant, alleen zichtbaar met een muis (@media (hover:hover) and (pointer:fine)) en
-  alleen aan de kant waar nog meer staat (bijwerken bij scroll en resize); klik = scrollBy met ongeveer de breedte van de
-  rij, smooth. Op de telefoon blijft vegen. (Niet gekozen: ombreken over 2 regels.)
-- Open (3-12, beveiliging, klein): het script zet vrije tekst (omschrijving en van, kolom 3 en 4) met setValues in de sheet;
-  begint die met = (of + - @), dan maakt Google Sheets er een formule van (bv. =IMPORTXML(...) als naam). Alleen groepsleden
-  kunnen dat, risico klein. Oplossing: in doPost (en waar het script nog meer vrije tekst in een cel zet) zo'n waarde
-  beginnen met een ' (zoals csvCel in de app al doet bij de CSV-export). Data in kolom 8 is JSON (begint met {), dat is goed.
-- Open (3-12, backup, voorstel): nu zijn er versiegeschiedenis, prullenbak (30 dagen) en de kopie op elke telefoon (stap 4
-  in syncNu zet wat in de groep ontbreekt terug). Dat dekt niet: een foute wijziging (die gaat naar iedereen), foto's en
-  rapporten (alleen Drive), de hele sheet weg (script, scripteigenschappen en blad telefoons zitten eraan vast) en het
-  Google-account kwijt. Besloten (4-12): in het script, in het rekenrondje van 4:00 een nieuwe spreadsheet
-  "Werkplaatsbord backup <datum>" in de map "Werkplaatsbord backups" (SpreadsheetApp.create + copyTo van blad data en
-  telefoons, dus zonder script-kopie); bewaren: laatste 14 dagen + de eerste van elke maand (oudere opruimen). Google Drive
-  kan dat niet zelf. Geen kopie buiten Google (geen HA/NAS/Takeout, misschien later). Foto's niet apart. Tegen account
-  kwijt: tweestapsverificatie staat aan op het Google-account (gedaan 4-12).
-- Volgorde voor de open punten (in één sessie; script eerst, want de app leunt erop):
-  1. Script, klein: formules tegenhouden (' ervoor) en weekoverzichtNu-filter (week niet 'nee').
-  2. Script, ochtendcontrole: rekenwerk één keer per dag vanaf 4:00 (dagNr-eigenschap), in datzelfde rondje de backup
-     (14 dagen + 1e van de maand) en DAGELIJKS_T = nu; GET geeft DAGELIJKS_T mee.
-  3. Script, kwartier: meldingenInstellen -> everyMinutes(15); dagelijks() vergelijkt uur + minuut; abonneer_ accepteert
-     "7:15" en nog steeds een getal (oude app-versies).
-  4. App: waarschuwing in Instellingen als DAGELIJKS_T oud is; tijdveld per kwartier (typen + afronden) i.p.v. #pUur.
-  5. App: pijltjes bij .cats; "+ Machine toevoegen" bovenaan het tabblad Machines.
-  6. Script + app: monteurscode per apparaat goedkeuren (grootste klus, als laatste).
-  Daarna: VERSIE en CACHE één keer ophogen, testen, pushen; de eigenaar plakt het script, implementeert een nieuwe versie
-  en voert meldingenInstellen opnieuw uit (nieuwe trigger elk kwartier). Klare punten uit deze lijst halen.

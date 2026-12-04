@@ -82,6 +82,15 @@ h1 img{width:28px;height:28px;border-radius:7px}
 .cats{display:flex;gap:6px;overflow-x:auto;padding:2px 0;scrollbar-width:none}
 .cats::-webkit-scrollbar{display:none}
 .cats.wrap{flex-wrap:wrap;overflow:visible}
+/* pijltjes bij een categorierij: alleen met een muis, en alleen aan de kant waar nog meer staat */
+.catwrap{position:relative;min-width:0}
+.catwrap .pijl{display:none}
+@media (hover:hover) and (pointer:fine){
+  .catwrap .pijl{display:flex;position:absolute;top:50%;transform:translateY(-50%);z-index:2;width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:1.4rem;line-height:1;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 6px rgba(0,0,0,.25)}
+  .catwrap .pijl.l{left:-4px}
+  .catwrap .pijl.r{right:-4px}
+  .catwrap .pijl[hidden]{display:none}
+}
 .cats button{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:.9rem;font-weight:500;min-height:36px}
 .cats button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .cats .c{color:var(--muted);margin-left:6px;font-size:.78rem;font-variant-numeric:tabular-nums}
@@ -313,7 +322,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 76; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 77; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -445,7 +454,21 @@ const groepAan = () => !!(groep.aan && groep.code && groepUrl());
 const apparaatId = (() => { let a = store.get("wpbApparaat", ""); if (!/^a_[A-Za-z0-9]+$/.test(a)) { a = "a_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); store.set("wpbApparaat", a); } return a; })();
 let push = store.get("wpbPush", { aan: false, dringend: true, keuring: true });
 const DAGEN = [["1", "ma"], ["2", "di"], ["3", "wo"], ["4", "do"], ["5", "vr"], ["6", "za"], ["7", "zo"]];
-const pushUur = () => Number.isInteger(push.uur) && push.uur >= 0 && push.uur < 24 ? push.uur : 7;
+// Tijd van de ochtendmelding per kwartier (5:00-22:00). push.uur is een heel uur (7) of "7:15".
+// tijdLees: "7", "715", "7:15", "7.15", "7,15", "7.3" (= 7:30) -> minuten na middernacht, afgerond op het dichtstbijzijnde kwartier.
+const tijdLees = v => {
+  if (Number.isInteger(v)) return v >= 0 && v < 24 ? v * 60 : null;
+  const t = String(v ?? "").trim().replace(/\s/g, "");
+  let m = /^(\d{1,2})(?:[:.,](\d{1,2}))?$/.exec(t) || /^(\d{1,2})(\d{2})$/.exec(t);
+  if (!m) return null;
+  const u = Number(m[1]), mi = m[2] && m[2].length === 1 ? Number(m[2]) * 10 : Number(m[2] || 0); // "7.3" = 7:30
+  if (u > 23 || mi > 59) return null;
+  return Math.min(22 * 60, Math.max(5 * 60, Math.round((u * 60 + mi) / 15) * 15));
+};
+const tijdTxt = min => Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0");
+const pushTijd = () => tijdLees(push.uur) ?? 7 * 60;
+// voor het script: heel uur als getal (ook oudere scripts snappen dat), anders "7:15"
+const tijdVoorScript = min => min % 60 ? tijdTxt(min) : min / 60;
 // Overzicht van alles wat te laat is: elke dag ("dag"), of één dag per week 1 (ma) t/m 7 (zo), "nee" = niet; standaard maandag
 const pushWeek = () => /^([1-7]|dag|nee)$/.test(push.week || "") ? push.week : "1";
 const pushDagen = () => /^[1-7]{1,7}$/.test(push.dagen || "") ? push.dagen : "1234567";
@@ -1104,8 +1127,8 @@ async function vraag(body, foto) {
   try {
     const code = groep.code.trim(), opts = { signal: ac ? ac.signal : undefined, cache: "no-store" };
     const res = body
-      ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId, monteur: monteur.code }, body)) }))
-      : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : "&apparaat=" + encodeURIComponent(apparaatId) + "&monteur=" + encodeURIComponent(monteur.code)), opts);
+      ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId, naam: me }, monteur.code ? { monteur: monteur.code } : {}, body)) }))
+      : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : "&apparaat=" + encodeURIComponent(apparaatId) + "&naam=" + encodeURIComponent(me) + (monteur.code ? "&monteur=" + encodeURIComponent(monteur.code) : "")), opts);
     return await res.json();
   } finally { if (t) clearTimeout(t); }
 }
@@ -1168,12 +1191,17 @@ async function syncNu() {
     if (r.bestanden && !sync.bestanden && store.get("wpbFotoWacht", []).some(x => x.startsWith("d_"))) nogEens = true;
     sync.bestanden = !!r.bestanden;
     sync.aangemeld = r.aangemeld;
+    sync.dagelijks = "dagelijks" in r ? Number(r.dagelijks) || 0 : undefined; // ouder script: onbekend
     if (kKonNiet && kanDelen("keuring") && teVersturen().length) nogEens = true; // script net bijgewerkt: keuringen meteen sturen
     const opServer = new Set();
     let veranderd = false;
     if ("rollen" in r) {
       const was = isMonteur();
-      monteur.rollen = !!r.rollen; monteur.ok = !!r.monteur; store.set("wpbMonteur", monteur);
+      monteur.rollen = !!r.rollen; monteur.ok = !!r.monteur;
+      // Nieuw script onthoudt goedgekeurde apparaten: dan hoeft de code hier niet meer te staan (niet af te lezen met F12)
+      monteur.apparaatRol = !!r.apparaatRol;
+      if (r.apparaatRol && r.monteur && monteur.code) monteur.code = "";
+      store.set("wpbMonteur", monteur);
       if (was !== isMonteur()) veranderd = true;
     }
     const hier = new Map(); Object.values(LIJST).forEach(a => db[a].forEach(o => hier.set(o.id, o)));
@@ -1264,9 +1292,9 @@ async function pushAan(keuze, stil) {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(sync.vapid) });
   const j = sub.toJSON();
   await pushConfig(!push.aan);
-  const r = await vraag({ abonnement: { endpoint: j.endpoint, p256dh: (j.keys || {}).p256dh, auth: (j.keys || {}).auth, naam: me, dringend: keuze.dringend, keuring: keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? pushUur(), schatting: keuze.schatting !== false, week: keuze.week || pushWeek() } });
+  const r = await vraag({ abonnement: { endpoint: j.endpoint, p256dh: (j.keys || {}).p256dh, auth: (j.keys || {}).auth, naam: me, dringend: keuze.dringend, keuring: keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek() } });
   if (!r || !r.ok) throw new Error("Aanmelden bij de groep lukte niet" + (r && r.fout ? " (" + r.fout + ")" : "") + ".");
-  push = { aan: true, dringend: !!keuze.dringend, keuring: !!keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? pushUur(), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), endpoint: j.endpoint, vapid: sync.vapid, t: Date.now() };
+  push = { aan: true, dringend: !!keuze.dringend, keuring: !!keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), endpoint: j.endpoint, vapid: sync.vapid, t: Date.now() };
   store.set("wpbPush", push);
 }
 async function pushUit() {
@@ -1320,7 +1348,7 @@ function rowHTML(x, showMachine) {
     </div></div>`;
 }
 function renderMeldingen() {
-  $("#tabs").hidden = false; $("#mcats").hidden = true; $("#mzoek").hidden = true;
+  $("#tabs").hidden = false; $("#mcats").hidden = true; catPijltjes($("#mcats")); $("#mzoek").hidden = true;
   if (tab === "klaar") {
     const items = db.meldingen.filter(x => x.status === "klaar").sort((a, b) => (b.tKlaar || 0) - (a.tKlaar || 0)).slice(0, 100);
     $("#view").innerHTML = `<div class="list">${items.length ? `<div class="group">${items.map(x => rowHTML(x, true)).join("")}</div>` : '<p class="empty">Nog niks afgerond.</p>'}</div>`;
@@ -1351,9 +1379,31 @@ function catChips(list, sel, attr, metArchief) {
   const cnt = c => c === "Alles" ? act.length : c === ARCHIEF ? arch : act.filter(m => catOf(m) === c).length;
   return ["Alles", ...CATS, ...(metArchief && arch ? [ARCHIEF] : [])].filter(c => c === "Alles" || cnt(c) > 0).map(c => `<button type="button" ${attr}="${c}" aria-pressed="${sel === c}"${c === ARCHIEF ? ' class="arch"' : ""}>${c}<span class="c">${cnt(c)}</span></button>`).join("");
 }
+// Pijltjes ‹ › bij een categorierij (.cats). Eén keer om de rij heen zetten; daarna alleen bijwerken.
+function catPijltjes(rij) {
+  if (!rij) return;
+  if (rij._pijl) { rij._pijl(); return; }
+  const w = document.createElement("div"); w.className = "catwrap"; rij.before(w); w.append(rij);
+  const knop = (k, teken, richting) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "pijl " + k; b.textContent = teken; b.hidden = true;
+    b.setAttribute("aria-label", richting < 0 ? "Naar links" : "Naar rechts");
+    b.onclick = () => rij.scrollBy({ left: richting * Math.max(120, rij.clientWidth * 0.8), behavior: "smooth" });
+    w.append(b); return b;
+  };
+  const l = knop("l", "‹", -1), r = knop("r", "›", 1);
+  const bij = () => {
+    if (!rij.isConnected) { window.removeEventListener("resize", bij); return; }
+    l.hidden = rij.hidden || rij.scrollLeft <= 2;
+    r.hidden = rij.hidden || rij.scrollLeft + rij.clientWidth >= rij.scrollWidth - 2;
+  };
+  rij._pijl = bij;
+  rij.addEventListener("scroll", bij, { passive: true });
+  window.addEventListener("resize", bij);
+  requestAnimationFrame(bij);
+}
 function renderMachines() {
   $("#tabs").hidden = true;
-  const mc = $("#mcats"); mc.hidden = false; mc.innerHTML = catChips(db.machines, mcat, "data-cat", true);
+  const mc = $("#mcats"); mc.hidden = false; mc.innerHTML = catChips(db.machines, mcat, "data-cat", true); catPijltjes(mc);
   const yr = new Date().getFullYear();
   const q = $("#mzoek").value.trim(); $("#mzoek").hidden = false;
   if (mcat === ARCHIEF) { // alleen de ingeruilde machines, zonder "aan de beurt" en keuringen
@@ -1395,8 +1445,9 @@ function renderMachines() {
     $("#view").innerHTML = ms.length ? grid : `<p class="empty">Niks gevonden voor "${esc(q)}"${mcat !== "Alles" ? ` in ${esc(mcat)}. Probeer het bij Alles` : ""}.</p>`;
     return;
   }
-  $("#view").innerHTML = `${keurHTML}<h2 class="section-h">Onderhoud aan de beurt</h2>${dueHTML}${grid}
-   <div class="actions" style="margin-top:16px"><button class="btn" id="addMach" type="button">+ Machine toevoegen</button><button class="btn" id="pdfAlles" type="button">Alles als PDF</button><button class="btn" id="csvAlles" type="button">Alles naar Excel</button></div>`;
+  $("#view").innerHTML = `<div class="actions" style="margin:0 0 4px"><button class="btn primary" id="addMach" type="button">+ Machine toevoegen</button></div>
+   ${keurHTML}<h2 class="section-h">Onderhoud aan de beurt</h2>${dueHTML}${grid}
+   <div class="actions" style="margin-top:16px"><button class="btn" id="pdfAlles" type="button">Alles als PDF</button><button class="btn" id="csvAlles" type="button">Alles naar Excel</button></div>`;
 }
 
 function render() {
@@ -1517,7 +1568,7 @@ function newMelding(preMach) {
     const drawUren = () => { const m = st.machineId && mach(st.machineId); urenF.hidden = !(m && m.urenteller); if (m) { ov.querySelector("#urenL").textContent = StandNaam(m); urenF.querySelector(".urenin").classList.toggle("km", isKm(m)); } if (m && m.urenteller) urenI.placeholder = m.uren != null ? `Laatst bekend: ${nf(m.uren)} (${urenVan(m)})` : "Bijv. 4650"; };
     const drawPick = () => {
       const s = q.value.trim().toLowerCase();
-      ov.querySelector("#fcats").innerHTML = catChips(ordered, st.cat, "data-fc");
+      ov.querySelector("#fcats").innerHTML = catChips(ordered, st.cat, "data-fc"); catPijltjes(ov.querySelector("#fcats"));
       const list = ordered.filter(m => (st.cat === "Alles" || catOf(m) === st.cat) && zoekPast(m, s));
       pick.innerHTML = list.map(m => `<button type="button" data-m="${esc(m.id)}" aria-pressed="${st.machineId === m.id}">${esc(m.naam)}<small>${m.nr ? esc(m.nr) + " · " : ""}${esc(m.type || catOf(m))}</small></button>`).join("") +
         `<button type="button" data-m="__overig" aria-pressed="${st.overig}">Overig<small>staat er niet tussen</small></button>`;
@@ -2222,7 +2273,8 @@ function meldingenHTML() {
       <div class="cats wrap" id="pDag">${DAGEN.map(([n, l]) => `<button type="button" data-d="${n}" aria-pressed="${pushDagen().includes(n)}">${l}</button>`).join("")}</div>
       <p class="hint">Wat er op je vrije dagen gebeurt, krijg je de eerstvolgende dag dat je aan staat.</p></div>
     ${isMonteur() ? `<div class="field"><label for="pUur">Hoe laat <span>(keuringen en onderhoud; dringende storingen komen meteen)</span></label>
-      <select id="pUur" class="kies">${Array.from({ length: 18 }, (_, i) => i + 5).map(u => `<option value="${u}"${u === pushUur() ? " selected" : ""}>${u}:00</option>`).join("")}</select></div>
+      <input id="pUur" class="kies" type="text" inputmode="decimal" value="${tijdTxt(pushTijd())}" autocomplete="off" spellcheck="false" style="max-width:9em">
+      <p class="hint">Per kwartier, tussen 5:00 en 22:00 (bv. 7:15 of 715). Hij komt binnen een kwartier na die tijd.</p></div>
     <div class="field"><label for="pW">Overzicht van wat te laat is <span>(onderhoud en verlopen keuringen)</span></label>
       <select id="pW" class="kies">${[["dag", "dag"], ["1", "maandag"], ["2", "dinsdag"], ["3", "woensdag"], ["4", "donderdag"], ["5", "vrijdag"], ["6", "zaterdag"], ["7", "zondag"], ["nee", "niet"]].map(([v, t]) => `<option value="${v}"${v === pushWeek() ? " selected" : ""}>${v === "nee" ? "Niet" : "Elke " + t}</option>`).join("")}</select>
       <p class="hint">Komt op hetzelfde uur als de ochtendmelding. Nieuwe dingen die te laat raken of binnenkort zijn, krijg je daarnaast gewoon de eerstvolgende ochtend.</p></div>` : ""}
@@ -2234,15 +2286,18 @@ function meldingenKnoppen(ov) {
   const aan = ov.querySelector("#pAan"); if (!aan) return;
   const err = ov.querySelector("#pErr"), fout = t => { err.textContent = t; err.hidden = false; };
   const bezig = (b, ja) => { b.disabled = ja; };
+  const uurIn = ov.querySelector("#pUur");
+  uurIn && uurIn.addEventListener("change", () => { const t = tijdLees(uurIn.value); if (t == null) return fout("Die tijd snap ik niet. Typ bv. 7:15 of 715."); uurIn.value = tijdTxt(t); err.hidden = true; });
   ov.querySelector("#pDag").addEventListener("click", e => { const b = e.target.closest("[data-d]"); if (b) b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); });
   aan.onclick = async () => {
     err.hidden = true;
     const dagen = [...ov.querySelectorAll('#pDag [aria-pressed="true"]')].map(b => b.dataset.d).join("");
     if (!dagen) return fout("Kies minstens één dag.");
+    if (uurIn && tijdLees(uurIn.value) == null) return fout("Die tijd snap ik niet. Typ bv. 7:15 of 715.");
     bezig(aan, true);
     const kies = (sel, anders) => { const el = ov.querySelector(sel); return el ? el.checked : anders; };
     // gewone leden: alleen dringende storingen (keuringen en onderhoud zijn voor de monteurs)
-    try { await pushAan({ dringend: ov.querySelector("#pD").checked, keuring: isMonteur() && kies("#pK", push.keuring !== false), schatting: kies("#pS", push.schatting !== false), dagen, uur: ov.querySelector("#pUur") ? Number(ov.querySelector("#pUur").value) : pushUur(), week: ov.querySelector("#pW") ? ov.querySelector("#pW").value : pushWeek() }); toast(push.aan ? "Meldingen staan aan" : "Opgeslagen"); instellingen(); }
+    try { await pushAan({ dringend: ov.querySelector("#pD").checked, keuring: isMonteur() && kies("#pK", push.keuring !== false), schatting: kies("#pS", push.schatting !== false), dagen, uur: ov.querySelector("#pUur") ? tijdVoorScript(tijdLees(ov.querySelector("#pUur").value) ?? pushTijd()) : tijdVoorScript(pushTijd()), week: ov.querySelector("#pW") ? ov.querySelector("#pW").value : pushWeek() }); toast(push.aan ? "Meldingen staan aan" : "Opgeslagen"); instellingen(); }
     catch (e) { fout(String(e && e.message || e)); bezig(aan, false); }
   };
   const t = ov.querySelector("#pTest");
@@ -2264,6 +2319,14 @@ function kopieer(tekst, vak) {
   const toon = () => { vak.hidden = false; vak.textContent = tekst; };
   try { navigator.clipboard.writeText(tekst).then(() => { toast("Link gekopieerd"); toon(); }, toon); } catch (e) { toon(); }
 }
+// Goedgekeurd als monteur op dit apparaat (nieuw script): dan staat er geen codeveld meer
+const monteurGoed = () => groepAan() && monteur.rollen && monteur.ok && monteur.apparaatRol && !monteur.code;
+// De ochtendcontrole van het script (trigger dagelijks) draait elk kwartier. Stilgevallen? Dan een waarschuwing.
+function controleWaarschuwing() {
+  if (sync.dagelijks === undefined || !sync.laatst) return "";
+  if (sync.dagelijks && Date.now() - sync.dagelijks < 3 * 3600000) return "";
+  return `<p class="err">De ochtendcontrole van het script draait niet${sync.dagelijks ? " (laatst " + fmtDate(sync.dagelijks) + " " + new Date(sync.dagelijks).toTimeString().slice(0, 5) + ")" : ""}. Dan komen er geen meldingen over keuringen en onderhoud. Wie de Google-sheet beheert: Apps Script › functie meldingenInstellen › Uitvoeren.</p>`;
+}
 function instellingen(daarna) {
   pagina("inst", () => instellingen());
   openSheet(`${head("Instellingen")}
@@ -2272,8 +2335,9 @@ function instellingen(daarna) {
     <p class="hint">Met de groep ziet iedereen dezelfde storingen, machines en onderhoud. Zonder groep blijft alles op deze telefoon.</p>
     <label class="check"><input id="gAan" type="checkbox" ${groep.aan ? "checked" : ""}> Meedoen met de groep</label>
     <div class="field"><label for="gCode">Groepscode</label><input id="gCode" type="text" value="${esc(groep.code)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <div class="field"><label for="gMont">Monteurscode <span>(alleen voor monteurs)</span></label><input id="gMont" type="text" value="${esc(monteur.code)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    ${groepAan() && monteur.rollen ? `<p class="hint">${monteur.ok ? "Je bent monteur: je kunt alles." : "Gewoon lid: storingen melden en aanvullen, je eigen storing afvinken en urenstanden doorgeven."}</p>` : ""}
+    ${monteurGoed() ? "" : `<div class="field"><label for="gMont">Monteurscode <span>(alleen voor monteurs)</span></label><input id="gMont" type="text" value="${esc(monteur.code)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`}
+    ${groepAan() && monteur.rollen ? `<p class="hint">${monteur.ok ? (monteurGoed() ? "Je bent monteur op dit apparaat: je kunt alles. Wil je dat niet meer, vraag dan of je regel in blad monteurs weg mag." : "Je bent monteur: je kunt alles.") : "Gewoon lid: storingen melden en aanvullen, je eigen storing afvinken en urenstanden doorgeven." + (monteur.code && monteur.apparaatRol ? " (Die monteurscode klopt niet.)" : "")}</p>` : ""}
+    ${groepAan() && isMonteur() ? controleWaarschuwing() : ""}
     ${GROEP_URL_VAST ? "" : `<div class="field"><label for="gUrl">Web-app-URL <span>(van het Google-script, eindigt op /exec)</span></label><input id="gUrl" type="url" value="${esc(store.get("wpbGroepUrl", ""))}" autocomplete="off" spellcheck="false"></div>`}
     <p class="err" id="err" hidden></p>
     <div class="actions"><button class="btn primary groot" id="sOk">Opslaan</button>${groepAan() ? '<button class="btn" id="sNu">Nu bijwerken</button>' : ""}</div>
@@ -2291,7 +2355,7 @@ function instellingen(daarna) {
       const codeAnders = code !== groep.code;
       me = naam; store.set("wpbNaam", me); setWho();
       groep = { code, aan }; store.set("wpbGroep", groep);
-      const mc = ov.querySelector("#gMont").value.trim();
+      const mIn = ov.querySelector("#gMont"), mc = mIn ? mIn.value.trim() : monteur.code;
       if (mc !== monteur.code) { monteur.code = mc; store.set("wpbMonteur", monteur); }
       if (codeAnders) { sync.laatst = 0; sync.fout = ""; if (push.aan) pushConfig(false); }
       closeSheet(); toast("Opgeslagen"); statusTekst();

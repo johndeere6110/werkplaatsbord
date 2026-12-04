@@ -76,9 +76,17 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
     (tot hij de app weer opent: dan meldt hij zich vanzelf opnieuw aan, als meldingen daar nog aan staan).
   - Scripteigenschappen **VAPID_D** en **VAPID_PUB** zijn het sleutelpaar. Niet aanpassen of weggooien: dan moet iedereen
     meldingen opnieuw aanzetten. **BERICHTEN** en **GEMELD** houdt het script zelf bij.
-- **Meldingstijd per telefoon** (vanaf app-versie 37): na het plakken van het script **meldingenInstellen** nog één keer
-  uitvoeren. Dan controleert het script elk uur en krijgt iedereen de melding op de tijd die hij in de app koos. Zonder
-  dat blijft het één keer per dag rond 7 uur, voor iedereen.
+- **Meldingstijd per telefoon** (vanaf app-versie 37, per kwartier vanaf 77): na het plakken van het script
+  **meldingenInstellen** nog één keer uitvoeren. Dan draait de controle elk kwartier en krijgt iedereen de melding binnen
+  een kwartier na de tijd die hij in de app koos. Het rekenwerk (wat te laat is, keuringen) doet het script één keer per
+  dag, vanaf 4 uur 's nachts. Zonder meldingenInstellen blijft het één keer per dag rond 7 uur, voor iedereen.
+  - Kijk bij **Triggers** (wekkertje links in Apps Script): daar hoort precies één regel `dagelijks` te staan. Valt de
+    controle stil, dan zien monteurs een waarschuwing in Instellingen (vanaf app-versie 77).
+- **Backup** (vanaf app-versie 77): elke nacht zet het script blad data als CSV-bestand in de Drive-map
+  **Werkplaatsbord backups** ("Werkplaatsbord backup 2026-12-05.csv"). Bewaard: de laatste 14 dagen en de backup van de
+  1e van elke maand; oudere gaan naar de prullenbak. Bekijken: in Drive rechtsklikken → Openen met → Google Spreadsheets.
+  Meteen een maken: functie **backupNu** uitvoeren. Terugzetten niet zomaar met de hand: een teruggezette regel moet een
+  nieuwe tijd in kolom gewijzigd krijgen, anders nemen de telefoons hem niet over. Vraag het liever na.
 - **Geschatte urenstand in de onderhoudsmelding** (vanaf app-versie 45): is de urenstand van een machine ouder dan een
   week, dan rekent het script met een schatting van nu (gemiddeld gebruik uit de beurten, reparaties en storingen met
   uren). Per telefoon uit te zetten in de app; dat staat in de kolom **schatting** van het blad telefoons (ja/nee).
@@ -98,8 +106,14 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   groepscode). Wie die code invult in de app (Instellingen → Monteurscode) is monteur en kan alles. De rest is gewoon lid:
   storingen melden en bekijken, iets aanvullen bij een storing, een eigen storing afvinken (en het eerste uur nog
   aanpassen of weghalen) en urenstanden doorgeven (knop **Uren** onderin). Geen tabblad Machines. Het script controleert
-  dit ook. Iemand geen monteur meer? Verander de code en geef de nieuwe alleen aan de monteurs. Geen `MONTEURSCODE` =
-  iedereen mag alles (zoals vroeger).
+  dit ook. Geen `MONTEURSCODE` = iedereen mag alles (zoals vroeger).
+  - **Per apparaat** (vanaf app-versie 77): wie de code één keer goed invult, komt in blad **monteurs** (apparaat, naam,
+    sinds). Daarna onthoudt het script dat apparaat en haalt de app de code weg: hij staat niet meer in Instellingen en
+    gaat niet meer mee bij het bijwerken (dus niet meer af te lezen met F12). Apparaten die al monteur waren, komen er bij
+    het eerste bijwerken vanzelf in.
+  - Iemand geen monteur meer? Haal zijn regel weg in blad monteurs. Een nieuwe code laat de regels in blad monteurs
+    staan; die is alleen voor nieuwe apparaten. Let op: wie aan een goedgekeurd apparaat zit (bv. de werkplaats-pc), is
+    monteur.
 - **Weekoverzicht:** naast de ochtendmelding (die elk ding maar één keer meldt) komt er één keer per week een melding met
   alles wat nog te laat is: onderhoud en verlopen keuringen. Welke dag kies je per telefoon in de app (Meldingen →
   Overzicht van wat te laat is: elke dag, één dag per week (standaard maandag) of niet). Uitproberen: kies de functie **weekoverzichtNu** en klik op Uitvoeren; dan krijgt
