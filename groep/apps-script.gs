@@ -458,12 +458,17 @@ function tijdMin_(v) { // minuten na middernacht
   return Number(m[1]) * 60 + Math.min(45, Math.round(Number(m[2] || 0) / 15) * 15);
 }
 function nuMin_() { const t = Utilities.formatDate(new Date(), 'Europe/Amsterdam', 'H:m').split(':'); return Number(t[0]) * 60 + Number(t[1]); }
+// Stille uren: tussen 19:00 en 6:30 geen pushmeldingen (niemand wakker maken). Een dringende storing in die tijd komt om 6:30.
+const STIL_TOT = 6 * 60 + 30, STIL_VANAF = 19 * 60;
+function stil_() { const n = nuMin_(); return n < STIL_TOT || n >= STIL_VANAF; }
+function telTijd_(r) { return Math.min(STIL_VANAF, Math.max(STIL_TOT, tijdMin_(r[10]))); } // oude tijden (5:00-22:00) binnen de grenzen
 function uurOk_(r) {
+  if (stil_()) return false;
   if (PropertiesService.getScriptProperties().getProperty('ELK_UUR') !== '1') return true;
-  const n = nuMin_(), t = tijdMin_(r[10]);
+  const n = nuMin_(), t = telTijd_(r);
   // de trigger draait elk kwartier op een minuut die Google kiest (bv. :12, :27, :42, :57): de run die het dichtst bij de tijd
   // valt pusht, dus tot 7 minuten ervoor; tot 3 uur erna (lukte de push niet, dan niet de hele dag elk kwartier opnieuw)
-  return n >= t - 7 && n < t + 180;
+  return n >= Math.max(STIL_TOT, t - 7) && n < t + 180;
 }
 // Wat de app stuurt (getal = heel uur, of "7:15") netjes voor de sheet: heel uur als getal, anders tekst met ' ervoor
 function tijdCel_(u) {
@@ -539,7 +544,8 @@ function zichtbaar_(b, r, elkUur) {
   if (b.soort === 'dringend' || b.voor || !r || !elkUur) return b.t;
   const hm = Utilities.formatDate(new Date(b.t), 'Europe/Amsterdam', 'H:m').split(':');
   const begin = b.t - (b.t % 60000) - (Number(hm[0]) * 60 + Number(hm[1])) * 60000; // middernacht van die dag
-  return Math.max(b.t, begin + (tijdMin_(r[10]) - 7) * 60000);
+  const t = telTijd_(r);
+  return Math.max(b.t, begin + Math.max(STIL_TOT, t - 7) * 60000);
 }
 function berichtenVoor_(app, sinds) {
   const tel = telefoon_(app), nu = Date.now(), elk = PropertiesService.getScriptProperties().getProperty('ELK_UUR') === '1';
@@ -565,8 +571,9 @@ function meldDringend_(lijst, app, v) {
   for (let i = 1; i < v.length; i++) if (String(v[i][1]) === 'machine') { try { machines[String(v[i][0])] = JSON.parse(String(v[i][7])).naam; } catch (x) {} }
   lijst.forEach(function (d) {
     const naam = d.machineId ? (machines[d.machineId] || 'Machine') : (d.machineVrij || 'Overig');
-    bericht_({ soort: 'dringend', niet: app, titel: 'Dringend: ' + naam, tekst: (d.tekst || '') + (d.door ? ' (' + d.door + ')' : '') });
+    bericht_({ soort: 'dringend', niet: app, titel: 'Dringend: ' + naam, tekst: (d.tekst || '') + (d.door ? ' (' + d.door + ')' : ''), stil: stil_() || undefined });
   });
+  if (stil_()) return; // stille uren: pushRonde_ stuurt hem om 6:30
   pushNaar_(function (r) { return String(r[5]) === 'ja' && String(r[0]) !== app && dagOk_(r); });
 }
 
@@ -608,9 +615,13 @@ function pushRonde_(props) {
   // Elke telefoon die vandaag aan staat en nog berichten heeft die hij niet kreeg (ook van zijn vrije dagen) krijgt een push
   let l = []; try { l = JSON.parse(props.getProperty('BERICHTEN') || '[]'); } catch (e) {}
   const nu = Date.now(), elk = props.getProperty('ELK_UUR') === '1';
+  if (stil_()) return;
   pushNaar_(function (r) {
-    if (!dagOk_(r) || !uurOk_(r)) return false;
+    if (!dagOk_(r)) return false;
     const sinds = Number(r[9]) || (nu - DAG), app = String(r[0]);
+    // dringende storingen uit de stille uren: in de eerste run vanaf 6:30, wat de eigen tijd ook is
+    if (String(r[5]) === 'ja' && l.some(function (b) { return b.stil && b.soort === 'dringend' && b.t > sinds && b.niet !== app; })) return true;
+    if (!uurOk_(r)) return false;
     return l.some(function (b) { const z = zichtbaar_(b, r, elk); return z > sinds && z <= nu && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
   });
 }

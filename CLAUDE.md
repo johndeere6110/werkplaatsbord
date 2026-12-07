@@ -7,7 +7,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Opslag: localStorage wordt gedeeld met de Perceelkaart en de Zaaihulp (zelfde github.io-domein). Alleen sleutels die
   met "wpb" beginnen: wpbData ({machines, meldingen, onderhoud, keuringen, meta, dirty}), wpbNaam, wpbGroep ({code, aan}),
   wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen, apparaatRol}: monteurscode (leeg zodra het script het apparaat heeft goedgekeurd) en laatste antwoord van het script), wpbPush
-  ({aan, dringend, keuring, schatting (onderhoudsmelding met geschatte urenstand, standaard aan), dagen ("1234567", 1 = ma), uur (tijd ochtendmelding: heel uur als getal, anders "7:15"; tijdLees rondt af op een kwartier, 5:00-22:00), week ("1"-"7", "dag" of "nee"), endpoint, vapid, t}). Verander bestaande
+  ({aan, dringend, keuring, schatting (onderhoudsmelding met geschatte urenstand, standaard aan), dagen ("1234567", 1 = ma), uur (tijd ochtendmelding: heel uur als getal, anders "7:15"; tijdLees rondt af op een kwartier, 6:30-19:00), week ("1"-"7", "dag" of "nee"), endpoint, vapid, t}). Verander bestaande
   sleutels niet. Foto's (1600 px, jpeg 0,8, data-URL) staan in IndexedDB: database "werkplaatsbord", store "fotos", sleutel = foto-id (f_...).
   Een storing heeft ook thumb: mini-voorbeeld (200 px) van de eerste foto, voor de lijst; alleen tonen als isBeeld().
 - Records: storing {id s_..., machineId of machineVrij, tekst, prio dringend|tijd, status open|klaar, door, fotos [id],
@@ -48,7 +48,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   berichtenVoor_ geeft van de overzichten alleen het nieuwste;
   push.week in de app; bereken_() levert weekK/weekMet/weekZonder, weekoverzicht_ maakt een bericht soort 'week' met dag;
   weekoverzichtNu() om uit te proberen), dagen, laatste push, uur en schatting (ja/nee; dagelijks() maakt bij verschil twee berichten met variant met/zonder) (tijd van de dagelijkse melding: getal of 'H:MM' per kwartier; trigger elk kwartier (everyMinutes(15)), scripteigenschap
-  ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger; uurOk_: vanaf 7 min vóór de tijd (de run die het dichtst bij valt; Google kiest de minuut) tot 3 uur erna; zichtbaar_: ochtendberichten
+  ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger; stille uren 19:00-6:30 (stil_, STIL_TOT/STIL_VANAF: geen push; telTijd_ trekt oude tijden binnen 6:30-19:00;
+  een dringende storing in de stille uren krijgt stil: true en gaat in de eerste run vanaf 6:30 naar iedereen met dringend = ja);
+  uurOk_: vanaf 7 min vóór de tijd (nooit vóór 6:30) (de run die het dichtst bij valt; Google kiest de minuut) tot 3 uur erna; zichtbaar_: ochtendberichten
   worden per telefoon pas op zijn eigen tijd zichtbaar, in berichtenVoor_ (t = dat tijdstip, voor laatst in de service worker) en pushRonde_,
   anders liet een dringende storing vóór die tijd ze al zien en kwam er op de eigen tijd niks meer): geen push op een vrije dag; dagelijks() pusht elke telefoon die vandaag aan
   staat en nog berichten heeft van na zijn laatste push (dus ook wat er op zijn vrije dagen gebeurde).
