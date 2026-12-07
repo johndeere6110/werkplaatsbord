@@ -48,7 +48,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   berichtenVoor_ geeft van de overzichten alleen het nieuwste;
   push.week in de app; bereken_() levert weekK/weekMet/weekZonder, weekoverzicht_ maakt een bericht soort 'week' met dag;
   weekoverzichtNu() om uit te proberen), dagen, laatste push, uur en schatting (ja/nee; dagelijks() maakt bij verschil twee berichten met variant met/zonder) (tijd van de dagelijkse melding: getal of 'H:MM' per kwartier; trigger elk kwartier (everyMinutes(15)), scripteigenschap
-  ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger; uurOk_: vanaf de tijd tot 3 uur erna): geen push op een vrije dag; dagelijks() pusht elke telefoon die vandaag aan
+  ELK_UUR = 1 gezet door meldingenInstellen, anders krijgt iedereen hem bij de oude 7-uur-trigger; uurOk_: vanaf 7 min vóór de tijd (de run die het dichtst bij valt; Google kiest de minuut) tot 3 uur erna; zichtbaar_: ochtendberichten
+  worden per telefoon pas op zijn eigen tijd zichtbaar, in berichtenVoor_ (t = dat tijdstip, voor laatst in de service worker) en pushRonde_,
+  anders liet een dringende storing vóór die tijd ze al zien en kwam er op de eigen tijd niks meer): geen push op een vrije dag; dagelijks() pusht elke telefoon die vandaag aan
   staat en nog berichten heeft van na zijn laatste push (dus ook wat er op zijn vrije dagen gebeurde).
   dagelijks() zet elke run DAGELIJKS_T = nu (GET geeft dagelijks; de app waarschuwt monteurs in Instellingen als die ouder is
   dan 3 uur, controleWaarschuwing). Rekenwerk (rekenen_: bereken_, berichten, weekoverzicht) één keer per dag in de eerste run

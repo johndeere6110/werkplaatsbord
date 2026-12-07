@@ -461,7 +461,9 @@ function nuMin_() { const t = Utilities.formatDate(new Date(), 'Europe/Amsterdam
 function uurOk_(r) {
   if (PropertiesService.getScriptProperties().getProperty('ELK_UUR') !== '1') return true;
   const n = nuMin_(), t = tijdMin_(r[10]);
-  return n >= t && n < t + 180; // tot 3 uur erna (lukte de push niet, dan niet de hele dag elk kwartier opnieuw)
+  // de trigger draait elk kwartier op een minuut die Google kiest (bv. :12, :27, :42, :57): de run die het dichtst bij de tijd
+  // valt pusht, dus tot 7 minuten ervoor; tot 3 uur erna (lukte de push niet, dan niet de hele dag elk kwartier opnieuw)
+  return n >= t - 7 && n < t + 180;
 }
 // Wat de app stuurt (getal = heel uur, of "7:15") netjes voor de sheet: heel uur als getal, anders tekst met ' ervoor
 function tijdCel_(u) {
@@ -508,7 +510,7 @@ function afmelden_(app) {
 }
 function telefoon_(app) {
   const v = blad_(TELBLAD, TELKOP).getDataRange().getValues();
-  for (let i = 1; i < v.length; i++) if (String(v[i][0]) === app) return { dringend: String(v[i][5]) === 'ja', keuring: String(v[i][6]) === 'ja', variant: variant_(v[i]), week: weekDag_(v[i]) };
+  for (let i = 1; i < v.length; i++) if (String(v[i][0]) === app) return { dringend: String(v[i][5]) === 'ja', keuring: String(v[i][6]) === 'ja', variant: variant_(v[i]), week: weekDag_(v[i]), rij: v[i] };
   return null;
 }
 function testmelding_(app) {
@@ -530,11 +532,22 @@ function bericht_(b) {
   props.setProperty('BERICHTEN', JSON.stringify(l));
   return b;
 }
+// Wanneer een bericht voor telefoon-rij r zichtbaar wordt. De ochtendberichten (keuringen/onderhoud, overzicht) maakt het
+// script om ±4:00, maar elke telefoon krijgt ze pas op zijn eigen tijd (tot 7 min ervoor, zoals uurOk_). Anders liet een
+// dringende storing om 6:30 ze al zien, en kwam er op de eigen tijd niks meer. Dringend en testmeldingen: meteen.
+function zichtbaar_(b, r, elkUur) {
+  if (b.soort === 'dringend' || b.voor || !r || !elkUur) return b.t;
+  const hm = Utilities.formatDate(new Date(b.t), 'Europe/Amsterdam', 'H:m').split(':');
+  const begin = b.t - (b.t % 60000) - (Number(hm[0]) * 60 + Number(hm[1])) * 60000; // middernacht van die dag
+  return Math.max(b.t, begin + (tijdMin_(r[10]) - 7) * 60000);
+}
 function berichtenVoor_(app, sinds) {
-  const tel = telefoon_(app);
+  const tel = telefoon_(app), nu = Date.now(), elk = PropertiesService.getScriptProperties().getProperty('ELK_UUR') === '1';
   let l = []; try { l = JSON.parse(PropertiesService.getScriptProperties().getProperty('BERICHTEN') || '[]'); } catch (x) {}
+  // t = wanneer hij voor deze telefoon zichtbaar wordt (de service worker onthoudt de hoogste t als "laatst")
+  l = l.map(function (b) { const z = zichtbaar_(b, tel && tel.rij, elk); return z === b.t ? b : Object.assign({}, b, { t: z }); });
   l = l.filter(function (b) {
-    if (b.t <= sinds) return false;
+    if (b.t <= sinds || b.t > nu) return false;
     if (b.voor) return b.voor === app;
     if (!tel) return false;
     if (b.variant && b.variant !== tel.variant) return false;
@@ -594,10 +607,11 @@ function rekenen_(props) {
 function pushRonde_(props) {
   // Elke telefoon die vandaag aan staat en nog berichten heeft die hij niet kreeg (ook van zijn vrije dagen) krijgt een push
   let l = []; try { l = JSON.parse(props.getProperty('BERICHTEN') || '[]'); } catch (e) {}
+  const nu = Date.now(), elk = props.getProperty('ELK_UUR') === '1';
   pushNaar_(function (r) {
     if (!dagOk_(r) || !uurOk_(r)) return false;
-    const sinds = Number(r[9]) || (Date.now() - DAG), app = String(r[0]);
-    return l.some(function (b) { return b.t > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
+    const sinds = Number(r[9]) || (nu - DAG), app = String(r[0]);
+    return l.some(function (b) { const z = zichtbaar_(b, r, elk); return z > sinds && z <= nu && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
   });
 }
 // ---------- Backup: elke nacht blad data als CSV in de map "Werkplaatsbord backups" ----------
