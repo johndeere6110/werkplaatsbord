@@ -521,7 +521,7 @@ function telefoon_(app) {
 function testmelding_(app) {
   if (!telefoon_(app)) return { ok: false, fout: 'geen abonnement' };
   bericht_({ soort: 'test', voor: app, titel: 'Werkplaatsbord', tekst: 'Testmelding: meldingen werken op deze telefoon.' });
-  const codes = pushNaar_(function (r) { return String(r[0]) === app; });
+  const codes = pushNaar_(function (r) { return String(r[0]) === app; }, 'Testmelding');
   return { ok: true, status: codes[0] || 0 };
 }
 
@@ -569,12 +569,15 @@ function berichtenVoor_(app, sinds) {
 function meldDringend_(lijst, app, v) {
   const machines = {};
   for (let i = 1; i < v.length; i++) if (String(v[i][1]) === 'machine') { try { machines[String(v[i][0])] = JSON.parse(String(v[i][7])).naam; } catch (x) {} }
+  const titels = [];
   lijst.forEach(function (d) {
     const naam = d.machineId ? (machines[d.machineId] || 'Machine') : (d.machineVrij || 'Overig');
+    titels.push('Dringend: ' + naam);
     bericht_({ soort: 'dringend', niet: app, titel: 'Dringend: ' + naam, tekst: (d.tekst || '') + (d.door ? ' (' + d.door + ')' : ''), stil: stil_() || undefined });
   });
   if (stil_()) return; // stille uren: pushRonde_ stuurt hem om 6:30
-  pushNaar_(function (r) { return String(r[5]) === 'ja' && String(r[0]) !== app && dagOk_(r); });
+  const wat = titels.join(' | ');
+  pushNaar_(function (r) { return String(r[5]) === 'ja' && String(r[0]) !== app && dagOk_(r); }, wat);
 }
 
 // Elke ochtend (trigger van meldingenInstellen): keuringen die gaan verlopen en onderhoud dat te laat is.
@@ -620,9 +623,9 @@ function pushRonde_(props) {
     if (!dagOk_(r)) return false;
     const sinds = Number(r[9]) || (nu - DAG), app = String(r[0]);
     // dringende storingen uit de stille uren: in de eerste run vanaf 6:30, wat de eigen tijd ook is
-    if (String(r[5]) === 'ja' && l.some(function (b) { return b.stil && b.soort === 'dringend' && b.t > sinds && b.niet !== app; })) return true;
-    if (!uurOk_(r)) return false;
-    return l.some(function (b) { const z = zichtbaar_(b, r, elk); return z > sinds && z <= nu && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
+    const nacht = String(r[5]) === 'ja' ? l.filter(function (b) { return b.stil && b.soort === 'dringend' && b.t > sinds && b.niet !== app; }) : [];
+    const voorHem = !uurOk_(r) ? nacht : l.filter(function (b) { const z = zichtbaar_(b, r, elk); return z > sinds && z <= nu && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja'); });
+    return voorHem.length ? voorHem.map(function (b) { return b.titel; }).join(' | ') : false; // tekst = wat er in het meldingenlog komt
   });
 }
 // ---------- Backup: elke nacht blad data als CSV in de map "Werkplaatsbord backups" ----------
@@ -726,7 +729,7 @@ function weekoverzichtNu() {
   let l = []; try { l = JSON.parse(PropertiesService.getScriptProperties().getProperty('BERICHTEN') || '[]'); } catch (e) {}
   const nieuw = l.filter(function (b) { return b.soort === 'week' && b.t >= voor; });
   if (!nieuw.length) { Logger.log('Er is niks te laat: geen weekoverzicht.'); return; }
-  const codes = pushNaar_(function (r) { return String(r[6]) === 'ja' && !!weekDag_(r); }); // niet wie het overzicht uit heeft
+  const codes = pushNaar_(function (r) { return String(r[6]) === 'ja' && !!weekDag_(r); }, 'Overzicht (weekoverzichtNu, met de hand)'); // niet wie het overzicht uit heeft
   Logger.log('Weekoverzicht verstuurd naar ' + codes.length + ' telefoon(s):\n' + nieuw.map(function (b) { return b.titel + '\n' + b.tekst; }).join('\n---\n'));
 }
 // Gemiddeld gebruik (uren per dag) uit de metingen van de laatste 2 jaar, na een eventuele vervangen urenklok; met jaargetijden
@@ -761,9 +764,14 @@ function dagNr_(ts) { return Math.round(Date.parse(Utilities.formatDate(new Date
 function datum_(ts) { return Utilities.formatDate(new Date(ts), 'Europe/Amsterdam', 'd-M-yyyy'); }
 
 // Lege push naar de telefoons waarvoor wie(rij) true geeft. Weg-abonnementen (404/410) worden opgeruimd.
-function pushNaar_(wie) {
+// wie(r) geeft true/false, of een tekst met wat hij krijgt (voor het meldingenlog); anders staat daar wat.
+function pushNaar_(wie, wat) {
   const sh = telBlad_(), v = sh.getDataRange().getValues(), doelen = [];
-  for (let i = v.length - 1; i >= 1; i--) if (v[i][0] && v[i][2] && wie(v[i])) doelen.push({ rij: i + 1, endpoint: String(v[i][2]) });
+  for (let i = v.length - 1; i >= 1; i--) {
+    if (!v[i][0] || !v[i][2]) continue;
+    const w = wie(v[i]);
+    if (w) doelen.push({ rij: i + 1, endpoint: String(v[i][2]), naam: String(v[i][1] || v[i][0]), wat: typeof w === 'string' ? w : (wat || '') });
+  }
   if (!doelen.length) return [];
   const sl = vapid_(), jwt = {};
   const verzoeken = doelen.map(function (t) {
@@ -775,7 +783,25 @@ function pushNaar_(wie) {
   const codes = UrlFetchApp.fetchAll(verzoeken).map(function (r) { return r.getResponseCode(); });
   doelen.forEach(function (t, i) { if (codes[i] >= 200 && codes[i] < 300) sh.getRange(t.rij, 10).setValue(Date.now()); }); // laatste push
   doelen.forEach(function (t, i) { if (codes[i] === 404 || codes[i] === 410) sh.deleteRow(t.rij); }); // van onder naar boven
+  const nu = new Date();
+  logPush_(doelen.map(function (t, i) {
+    const c = codes[i], ok = c >= 200 && c < 300 ? 'ja' : c === 404 || c === 410 ? 'nee: telefoon afgemeld (' + c + '), regel weg' : 'nee (' + c + ')';
+    return [nu, tekst_(t.naam), tekst_(t.wat), ok];
+  }));
   return codes;
+}
+// ---------- Meldingenlog: blad "meldingenlog", nieuwste bovenaan, de laatste 500 ----------
+// Tijd = wanneer het script hem verstuurde en Google/Apple hem aannam (gelukt = ja). Kwam hij veel later binnen, dan lag het aan de telefoon.
+const LOGBLAD = 'meldingenlog', LOGKOP = ['tijd', 'aan', 'wat', 'gelukt'], LOGMAX = 500;
+function logPush_(regels) {
+  if (!regels.length) return;
+  try {
+    const sh = blad_(LOGBLAD, LOGKOP);
+    sh.insertRowsAfter(1, regels.length);
+    sh.getRange(2, 1, regels.length, LOGKOP.length).setValues(regels);
+    const teVeel = sh.getLastRow() - 1 - LOGMAX;
+    if (teVeel > 0) sh.deleteRows(LOGMAX + 2, teVeel);
+  } catch (e) { Logger.log('Meldingenlog lukte niet: ' + e); } // het log mag een push nooit tegenhouden
 }
 
 // ---------- VAPID: ECDSA P-256 (ES256) met BigInt; k volgens RFC 6979 (HMAC-SHA256), dus geen toevalsgetal nodig ----------

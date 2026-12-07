@@ -60,6 +60,9 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
 - **Foto's opruimen:** in de Apps Script-editor de functie `fotosOpruimen` kiezen en *Uitvoeren*. Dat zet foto's van
   verwijderde storingen, beurten/reparaties en machines in de prullenbak van Drive. Afgevinkte storingen houden hun
   foto's. **Eerst het nieuwe script plakken:** het oude kijkt alleen naar storingen en zou foto's van beurten en machines weggooien.
+- **Meldingenlog:** het blad *meldingenlog* laat zien welke pushmelding het script wanneer naar wie stuurde, en of
+  Google/Apple hem aannam (*gelukt*). Nieuwste bovenaan, de laatste 500. Staat hij er op tijd met *ja* en kwam hij later
+  binnen, dan hield de telefoon hem vast (energiebesparing, focus).
 - **Zelf ook bij de sheet kunnen:** deel de sheet (knop **Delen** rechtsboven) met je eigen Google-account als
   **Bewerker**. Dan kun je er altijd bij, ook zonder het wachtwoord van het groepsaccount.
 - **Script aangepast?** Plak de nieuwe [`apps-script.gs`](apps-script.gs) over de oude heen en sla op. Daarna
