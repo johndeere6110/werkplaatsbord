@@ -189,6 +189,7 @@ h1 img{width:28px;height:28px;border-radius:7px}
 .fbtn strong{color:var(--fg);display:block;font-size:.92rem;font-weight:600}
 .fprev{width:88px;height:88px;border-radius:10px;overflow:hidden;position:relative}
 .fprev img{width:100%;height:100%;object-fit:cover;display:block}
+.fprev .ph{display:grid;place-items:center;width:100%;height:100%;background:var(--surface-2);color:var(--muted);font-size:.75rem;text-align:center}
 .fprev button{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:999px;border:0;background:rgba(0,0,0,.6);color:#fff;line-height:1}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 input[type=text],input[type=search],input[type=url],input[type=date],textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;min-height:46px;font-size:16px}
@@ -250,6 +251,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 .urenin .tiende{width:3em;flex:none;text-align:center;border-width:2px}
 .urenin .t10{font-size:.72rem;color:var(--muted);line-height:1;white-space:nowrap}
 .copybox{font-size:.84rem;word-break:break-all;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;user-select:all;-webkit-user-select:all}
+.field.slepen{outline:3px dashed var(--busy);outline-offset:4px;border-radius:10px;background:var(--busy-soft)}
 .sheet.slepen{outline:3px dashed var(--busy);outline-offset:-8px;background:var(--busy-soft)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:50;background:var(--accent);color:var(--on-accent);padding:9px 16px;border-radius:999px;font-weight:500;font-size:.92rem;max-width:calc(100% - 32px);text-align:center}
 /* pc/tablet: venster in het midden, dan klik je er minder snel naast */
@@ -322,7 +324,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 77; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 78; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -857,6 +859,54 @@ function maakFoto(file) {
   });
 }
 const isBeeld = d => typeof d === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d);
+// Fotoveld voor beurt/reparatie en machine: bestaande foto's (id's) blijven staan of gaan eraf, nieuwe komen erbij.
+// fotoVeld geeft de HTML, fotoKiezer koppelt hem; opslaan() bewaart de nieuwe in IndexedDB + wachtrij en geeft alle id's.
+const MAXFOTO_EXTRA = 8;
+function fotoVeld(pre, label) {
+  return `<div class="field"><span class="lbl">${label} <span>(max. ${MAXFOTO_EXTRA})</span></span><div class="fotos" id="${pre}F"></div>
+    <input class="vh" id="${pre}Cam" type="file" accept="image/*" capture="environment"><input class="vh" id="${pre}Gal" type="file" accept="image/*" multiple></div>`;
+}
+function fotoKiezer(ov, pre, bestaand) {
+  const oud = [...(bestaand || [])], nieuw = [], el = ov.querySelector("#" + pre + "F");
+  const teken = () => {
+    el.innerHTML = oud.map((id, i) => `<div class="fprev" data-foto="${esc(id)}"><span class="ph">…</span><button type="button" data-rmo="${i}" aria-label="Foto weghalen">×</button></div>`).join("") +
+      nieuw.map((f, i) => `<div class="fprev"><img src="${f.thumb}" alt="Nieuwe foto ${i + 1}"><button type="button" data-rmn="${i}" aria-label="Foto weghalen">×</button></div>`).join("") +
+      (oud.length + nieuw.length < MAXFOTO_EXTRA ? `<label class="fbtn" for="${pre}Cam"><span><strong>Camera</strong>foto maken</span></label><label class="fbtn" for="${pre}Gal"><span><strong>Galerij</strong>foto's kiezen</span></label>` : "");
+    vulFotos(el);
+  };
+  const voegToe = async files => {
+    for (const f of files.filter(f => /^image\//.test(f.type)).slice(0, MAXFOTO_EXTRA - oud.length - nieuw.length)) {
+      try { nieuw.push(Object.assign({ id: nieuwId("f_") }, await maakFoto(f))); } catch (_) { toast("Een foto kon niet geladen worden"); }
+    }
+    teken();
+  };
+  el.addEventListener("click", e => {
+    const o = e.target.closest("[data-rmo]"), n = e.target.closest("[data-rmn]");
+    if (o) { oud.splice(+o.dataset.rmo, 1); teken(); } else if (n) { nieuw.splice(+n.dataset.rmn, 1); teken(); }
+  });
+  [pre + "Cam", pre + "Gal"].forEach(i => ov.querySelector("#" + i).addEventListener("change", async e => { const f = [...e.target.files]; e.target.value = ""; await voegToe(f); }));
+  if (isPc()) sleepZone(el.closest(".field"), voegToe);
+  teken();
+  return {
+    veranderd: () => nieuw.length > 0 || oud.length !== (bestaand || []).length,
+    async opslaan() {
+      const ids = [];
+      for (const f of nieuw) { try { await fotoDb.set(f.id, f.data); fotoMem.set(f.id, f.data); ids.push(f.id); } catch (e) { toast("Een foto kon niet bewaard worden"); } }
+      if (ids.length) store.set("wpbFotoWacht", store.get("wpbFotoWacht", []).concat(ids));
+      return oud.concat(ids);
+    }
+  };
+}
+// Omschrijving bij een foto in de Drive-map (waar hoort hij bij)
+function fotoOmschr(fid) {
+  const st = db.meldingen.find(x => (x.fotos || []).includes(fid));
+  if (st) return [mName(st), st.tekst, st.door, fmtDate(st.t)].join(" · ");
+  const o = db.onderhoud.find(x => (x.fotos || []).includes(fid));
+  if (o) return [mach(o.machineId)?.nr, mach(o.machineId)?.naam, OHSOORT[o.soort || ""], o.wat, o.door, fmtDate(o.t)].filter(Boolean).join(" · ");
+  const m = db.machines.find(x => (x.fotos || []).includes(fid));
+  return m ? [m.nr, m.naam, "machinefoto"].filter(Boolean).join(" · ") : "";
+}
+const fotoTel = x => (x.fotos || []).length ? `<span>${x.fotos.length} foto${x.fotos.length > 1 ? "'s" : ""}</span>` : "";
 
 /* ---------- groep (Google Sheet) ---------- */
 const sync = { bezig: false, laatst: store.get("wpbLaatst", 0), fout: "", timer: null, soorten: null, vapid: "", bestanden: false };
@@ -903,8 +953,7 @@ async function syncNu() {
         const r = await vraag({ bestand: { id: fid, data: d, omschrijving: bestandOmschr(fid) } });
         if (!r || !r.ok) throw new Error(r && r.fout || "bestand");
       } else if (d) {
-        const st = db.meldingen.find(x => (x.fotos || []).includes(fid));
-        const r = await vraag({ foto: { id: fid, data: d, omschrijving: st ? [mName(st), st.tekst, st.door, fmtDate(st.t)].join(" · ") : "" } });
+        const r = await vraag({ foto: { id: fid, data: d, omschrijving: fotoOmschr(fid) } });
         if (!r || !r.ok) throw new Error(r && r.fout || "foto");
       }
       wacht = store.get("wpbFotoWacht", []).filter(x => x !== fid); store.set("wpbFotoWacht", wacht);
@@ -1259,7 +1308,7 @@ function closeSheet() {
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("#viewer").hidden) $("#viewerX").click(); else if (!sheetAangeraakt) closeSheet(); } });
 // Tik op een foto: schermvullend (knijpen om in te zoomen); tik op × om terug te gaan
-$("#sheetRoot").addEventListener("click", e => { const img = e.target.closest(".gallery img"); if (!img) return; $("#viewerImg").src = img.src; $("#viewer").hidden = false; if (!viewerHist) { history.pushState({ wpb: 2 }, ""); viewerHist = true; } });
+$("#sheetRoot").addEventListener("click", e => { const img = e.target.closest(".gallery img, .fprev[data-foto] img"); if (!img) return; $("#viewerImg").src = img.src; $("#viewer").hidden = false; if (!viewerHist) { history.pushState({ wpb: 2 }, ""); viewerHist = true; } });
 $("#viewerX").onclick = () => { $("#viewer").hidden = true; $("#viewerImg").removeAttribute("src"); if (viewerHist) { viewerHist = false; negeerPop++; history.back(); } };
 const head = t => `<div class="sheet-h"><h2>${t}</h2><button class="x" data-close aria-label="Sluiten">×</button></div>`;
 // Twee keer tikken om te bevestigen (geen confirm()); armed(knop, tekst-bij-eerste-tik, actie)
@@ -1447,11 +1496,12 @@ function machineDetail(mid) {
   const s = ohStatus(m), lo = lastOh(mid), ks = keuringenVan(mid);
   const tl = [...ms.map(x => ({ t: x.t, k: "m", x })), ...db.onderhoud.filter(o => o.machineId === mid).map(o => ({ t: o.t, k: "o", x: o }))].sort((a, b) => b.t - a.t);
   const tlHTML = tl.length ? tl.map(e => e.k === "o"
-    ? `<button type="button" class="h hb" data-oh="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.wat)}</p><div class="meta"><span class="chip ${e.x.soort === "reparatie" ? "rep" : "oh"}">${OHSOORT[e.x.soort || ""]}</span>${e.x.uren != null ? `<span>${nf(e.x.uren)} ${eh(m)}</span>` : ""}<span>${esc(e.x.door)}</span></div></div><span class="go" aria-hidden="true">›</span></button>`
-    : `<button type="button" class="h hb" data-mid="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.tekst)}</p><div class="meta"><span class="chip ${e.x.status === "klaar" ? "klaar" : "open"}">${STAT[e.x.status] || "Open"}</span>${e.x.prio === "dringend" ? '<span class="chip dringend">Dringend</span>' : ""}<span>${esc(e.x.door)}${e.x.klaarDoor ? " → " + esc(e.x.klaarDoor) : ""}</span></div></div><span class="go" aria-hidden="true">›</span></button>`).join("")
+    ? `<button type="button" class="h hb" data-oh="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.wat)}</p><div class="meta"><span class="chip ${e.x.soort === "reparatie" ? "rep" : "oh"}">${OHSOORT[e.x.soort || ""]}</span>${e.x.uren != null ? `<span>${nf(e.x.uren)} ${eh(m)}</span>` : ""}<span>${esc(e.x.door)}</span>${fotoTel(e.x)}</div></div><span class="go" aria-hidden="true">›</span></button>`
+    : `<button type="button" class="h hb" data-mid="${esc(e.x.id)}"><span class="d">${fmtDate(e.t)}</span><div><p>${esc(e.x.tekst)}</p><div class="meta"><span class="chip ${e.x.status === "klaar" ? "klaar" : "open"}">${STAT[e.x.status] || "Open"}</span>${e.x.prio === "dringend" ? '<span class="chip dringend">Dringend</span>' : ""}<span>${esc(e.x.door)}${e.x.klaarDoor ? " → " + esc(e.x.klaarDoor) : ""}</span>${fotoTel(e.x)}</div></div><span class="go" aria-hidden="true">›</span></button>`).join("")
     : '<p class="empty">Nog niks vastgelegd.</p>';
   openSheet(`${head(nrNaam(m))}
     <p class="hint" style="margin-top:-8px">${esc(m.type || catOf(m))}${m.kenteken ? ` · kenteken <b>${esc(m.kenteken)}</b>` : ""}${m.model || m.bouwjaar ? "<br>" + esc([m.model, m.bouwjaar ? "bouwjaar " + m.bouwjaar : ""].filter(Boolean).join(" · ")) : ""}${m.chassis ? `<br>chassisnr. <span style="user-select:all">${esc(m.chassis)}</span>` : ""}</p>
+    ${(m.fotos || []).length ? `<div class="gallery">${m.fotos.map(s => `<div class="gf" data-foto="${esc(s)}"><span class="ph">foto laden…</span></div>`).join("")}</div>` : ""}
     ${m.archief ? `<p class="chip oud" style="justify-self:start">Ingeruild / niet meer in gebruik${archiefTxt(m) ? " · " + esc(archiefTxt(m)) : ""}</p>` : ""}
     ${m.info ? `<div class="kv"><div><span>Info</span><span style="white-space:pre-wrap;text-align:left">${esc(m.info)}</span></div></div>` : ""}
     <div class="stats">
@@ -1510,12 +1560,14 @@ function ohForm(mid, oid) {
       <div class="prio" id="osrt" style="grid-template-columns:repeat(3,1fr)">${["", "controle", "reparatie"].map(k => `<button type="button" data-s="${k}" aria-pressed="${(o ? o.soort || "" : "") === k}">${k === "" ? "Beurt" : OHSOORT[k]}</button>`).join("")}</div>
       <p class="hint">Een reparatie telt niet als beurt voor de volgende onderhoudsbeurt.</p></div>
     <div class="field"><label for="ow">Wat is er gedaan?</label><textarea id="ow" placeholder="Bijv. 500-urenbeurt: olie, filters, vetten">${esc(o ? o.wat : "")}</textarea></div>
+    ${fotoVeld("of", "Foto's")}
     <div class="field"><label for="odoor">Gedaan door</label><input id="odoor" type="text" value="${esc(o ? o.door : me)}"></div>
     <p class="err" id="err" hidden></p>
     <button class="btn primary groot" id="oOk">Opslaan</button>
     ${o ? `<button class="btn warn" id="oDel">${srtNaam(o.soort)} verwijderen</button>` : ""}`, ov => {
     ov.querySelectorAll("#osrt button").forEach(b => b.onclick = () => ov.querySelectorAll("#osrt button").forEach(x => x.setAttribute("aria-pressed", x === b)));
-    ov.querySelector("#oOk").onclick = () => {
+    const fk = fotoKiezer(ov, "of", o && o.fotos);
+    ov.querySelector("#oOk").onclick = async () => {
       const d = ov.querySelector("#od").value, wat = ov.querySelector("#ow").value.trim(), door = ov.querySelector("#odoor").value.trim();
       const u = m.urenteller ? urenUit(ov, "ou") : null;
       const err = ov.querySelector("#err"); const fail = t => { err.textContent = t; err.hidden = false; };
@@ -1528,6 +1580,8 @@ function ohForm(mid, oid) {
       const srt = ov.querySelector('#osrt [aria-pressed="true"]').dataset.s;
       const n = Object.assign({}, o || { id: nieuwId("o_"), machineId: mid }, { t: ts, uren: u, wat: wat || OHSOORT[srt], door });
       if (srt) n.soort = srt; else delete n.soort;
+      const ok = ov.querySelector("#oOk"); if (ok.disabled) return; ok.disabled = true;
+      const fids = await fk.opslaan(); if (fids.length) n.fotos = fids; else delete n.fotos;
       wijzig("onderhoud", n);
       bumpUren(mid, u, ts); render(); machineDetail(mid); toast(srtNaam(srt) + (o ? " aangepast" : " vastgelegd"));
     };
@@ -1624,6 +1678,7 @@ function machineForm(mid) {
     <div class="field"><label for="mmt">Merk en type <span>(optioneel)</span></label><input id="mmt" type="text" value="${esc(m ? m.model || "" : "")}" placeholder="Bijv. Valtra T175" autocomplete="off"></div>
     <div class="field"><label for="mch">Chassisnummer <span>(optioneel, staat op het typeplaatje)</span></label><input id="mch" type="text" value="${esc(m ? m.chassis || "" : "")}" placeholder="Bijv. ***" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
     <div class="field"><label for="minf">Info <span>(optioneel)</span></label><textarea id="minf" placeholder="Bijv. gechipt naar T234, bijzonderheden, bandenmaat">${esc(m ? m.info || "" : "")}</textarea></div>
+    ${fotoVeld("mf", "Foto's <span>(bv. typeplaatje, de machine zelf)</span>")}
     <div class="field"><span class="lbl">Categorie</span><div class="cats wrap" id="mcat">${CATS.map(c => `<button type="button" data-c="${c}" aria-pressed="${cat === c}">${c}</button>`).join("")}</div></div>
     <div class="two">
       <div class="field"><label for="mt">Soort <span>(optioneel)</span></label><input id="mt" type="text" value="${esc(m ? m.type || "" : "")}" placeholder="Bijv. rupskraan, kipper"></div>
@@ -1650,12 +1705,13 @@ function machineForm(mid) {
       ov.querySelector("#muF .urenin").classList.toggle("km", km);
     };
     toonUren(); ut.addEventListener("change", toonUren);
+    const fk = fotoKiezer(ov, "mf", m && m.fotos);
     ov.querySelector("#mcat").addEventListener("click", e => {
       const b = e.target.closest("[data-c]"); if (!b) return; cat = b.dataset.c;
       ov.querySelectorAll("#mcat button").forEach(o => o.setAttribute("aria-pressed", o === b));
       if (!m) { ut.value = telStd(cat); toonUren(); }
     });
-    ov.querySelector("#mOk").onclick = () => {
+    ov.querySelector("#mOk").onclick = async () => {
       const n = ov.querySelector("#mn").value.trim(), t = ov.querySelector("#mt").value.trim(), err = ov.querySelector("#err");
       if (!n) { err.textContent = "Geef de machine een naam."; err.hidden = false; return; }
       if (!cat) { err.textContent = "Kies een categorie."; err.hidden = false; return; }
@@ -1669,6 +1725,8 @@ function machineForm(mid) {
       });
       if (m && nieuw.uren !== (m.uren ?? null) && waarschuwEenKeer(err, urenRaar(m, nieuw.uren), nieuw.uren)) return;
       if (nieuw.uren !== (m ? m.uren ?? null : null)) nieuw.urenT = nieuw.uren != null ? Date.now() : null;
+      const ok = ov.querySelector("#mOk"); if (ok.disabled) return; ok.disabled = true;
+      const fids = await fk.opslaan(); if (fids.length) nieuw.fotos = fids; else delete nieuw.fotos;
       wijzig("machine", nieuw); render();
       if (m) { machineDetail(nieuw.id); toast("Opgeslagen"); } else { closeSheet(); toast("Machine toegevoegd"); }
     };

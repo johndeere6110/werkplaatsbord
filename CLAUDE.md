@@ -13,8 +13,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Records: storing {id s_..., machineId of machineVrij, tekst, prio dringend|tijd, status open|klaar, door, fotos [id],
   uren, t, tKlaar, klaarDoor, thumb, aanvul [{t, door, tekst}] (aanvullingen; het script voegt aanvul en fotos samen bij
   gelijktijdig schrijven: voegSamen_, dan g + 1, zodat er niks verloren gaat)}; machine {id, nr (machinenummer, bv. "0700"), naam, type (soort), model (merk en type), bouwjaar, chassis, info (vrije tekst), archief (ingeruild: datum of tekst; leeg = in gebruik), kenteken, cat, urenteller, km (teller in kilometers, bv. auto's: zelfde velden uren/urenT/interval.uren, alleen andere woorden en tikfoutgrenzen; isKm/eh/StandNaam), uren, urenT (tijdstip van de urenstand; leeg = afleiden uit de nieuwste beurt/storing met die stand),
-  interval {uren, maanden}}; onderhoud
-  {id o_... (uit Excel: ox...), machineId, t, uren, wat, door, soort (leeg = beurt, "controle", "reparatie"; reparatie telt niet
+  interval {uren, maanden}, fotos [id]}; onderhoud
+  {id o_... (uit Excel: ox...), machineId, t, uren, wat, door, fotos [id], soort (leeg = beurt, "controle", "reparatie"; reparatie telt niet
   als laatste beurt)}; keuring {id k_..., machineId, soort, tot (geldig tot), maanden, vooraf
   (dagen waarschuwen, standaard 30), notitie, hist [{t, tot, door, opm, bestanden [{id d_..., naam}]}]}; de nieuwste hist bepaalt tot. De startmachines hebben vaste id's v1..v17 (een nieuwe telefoon begint leeg; zonder groep staat er niks in, alleen een melding om de groepscode in te vullen; machinelijst en Excel pas na de eerste geslaagde sync; de allereerste sync stuurt eigen wijzigingen met g = 2; een nieuwe telefoon bij een bestaande groep (wpbLijst/wpbExcel = 0 en
   er staan al n…/ox…-records) voegt alleen toe wat ontbreekt en doet geen eenmalige aanpassingen, Excel-gegevens of -urenstanden). De machinelijst van de werkplaats (MACHINELIJST in index.html, 246 stuks; LIJST_VERVALLEN = weggehaalde nummers; LIJST_TERUG = per ongeluk weggehaald, terugzetten als dat vóór het tijdstip was; LIJST_AANVUL = lege velden aanvullen; LIJST_VERBETER = [veld, oud, nieuw] als er nog precies oud staat; LIJST_ARCHIEF = naar het archief, ook terugzetten als weggehaald vóór ARCHIEF_TERUG_TOT; daarna weggehaald = zo laten).
@@ -35,7 +35,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   als {foto: {id, data, omschrijving}}, ophalen met ?foto=<id> (data-URL terug).
   Keuringsrapporten (PDF of foto) als d_... in dezelfde IndexedDB-store en als <id>.pdf/.jpg in dezelfde Drive-map;
   versturen als {bestand: {id, data, omschrijving}}, ophalen met ?bestand=<id>. Alleen als GET bestanden: true geeft
-  (ouder script: bestanden blijven in wpbFotoWacht staan). fotosOpruimen raakt alleen f_-bestanden aan.
+  (ouder script: bestanden blijven in wpbFotoWacht staan). fotosOpruimen raakt alleen f_-bestanden aan en houdt de foto's van elke niet-weggehaalde regel (storing, onderhoud, machine).
+  Foto's bij beurt/reparatie en machine: fotoVeld/fotoKiezer (max. MAXFOTO_EXTRA = 8), Drive-omschrijving via fotoOmschr. Geen video (te groot voor Apps Script/Drive).
   POST met Content-Type text/plain (geen preflight). GET geeft ook soorten (SOORTEN uit het script): soorten die het
   script niet kent (ouder script: alleen storing, machine, onderhoud) houdt de app vast tot het script is bijgewerkt.
 - Pushmeldingen (Web Push, VAPID): het script ondertekent zelf (ECDSA P-256 met BigInt, k volgens RFC 6979) en stuurt een

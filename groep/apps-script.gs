@@ -385,7 +385,7 @@ function herstel0701() {
 function fotosOpruimen() {
   const v = blad_(BLAD, KOP).getDataRange().getValues(), nodig = {};
   for (let i = 1; i < v.length; i++) {
-    if (String(v[i][1]) !== 'storing' || String(v[i][6]).trim()) continue;
+    if (String(v[i][6]).trim()) continue; // weggehaald: foto's mogen weg (storingen, beurten/reparaties en machines)
     try { (JSON.parse(String(v[i][7])).fotos || []).forEach(function (f) { nodig[f + '.jpg'] = true; }); } catch (x) {}
   }
   const it = fotoMap_().getFiles();
