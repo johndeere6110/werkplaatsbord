@@ -33,6 +33,11 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   terug met de gegevens van m_mwxttcetsv8h7, die weg, beurten van allebei naar n0701). Een regel "weghalen is
   blijvend" in de app (versie 54-56) haalde teruggezette machines weer weg; niet terugzetten zonder goed na te denken. Foto's als bestand <id>.jpg in de Drive-map "Werkplaatsbord foto's" (id in scripteigenschap FOTOMAP_ID); versturen
   als {foto: {id, data, omschrijving}}, ophalen met ?foto=<id> (data-URL terug).
+  Ordenen (ordenen_, elke nacht na de backup, scripteigenschap GEORDEND = dagNr; met de hand fotosOrdenenNu; stopt na
+  ORDEN_MAX_MS en gaat de volgende run verder): bestanden in de hoofdmap waar een niet-weggehaalde regel bij hoort
+  (ordenIndex_) gaan naar submap "nr naam" (of "Overig"), naam "yyyy-MM-dd soort - tekst - <id>.ext" of
+  "machinefoto - <id>.jpg"; scripteigenschap FD_<id> = Drive-id. Opzoeken (zoekBestand_): hoofdmap op naam -> FD_<id> ->
+  DriveApp.searchFiles op het id (naam moet op " <id>.jpg/.pdf" eindigen). Het id moet dus altijd achteraan in de naam blijven.
   Keuringsrapporten (PDF of foto) als d_... in dezelfde IndexedDB-store en als <id>.pdf/.jpg in dezelfde Drive-map;
   versturen als {bestand: {id, data, omschrijving}}, ophalen met ?bestand=<id>. Alleen als GET bestanden: true geeft
   (ouder script: bestanden blijven in wpbFotoWacht staan). fotosOpruimen raakt alleen f_-bestanden aan en houdt de foto's van elke niet-weggehaalde regel (storing, onderhoud, machine).

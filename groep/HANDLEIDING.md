@@ -45,6 +45,16 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   bestanden in de map **Werkplaatsbord foto's** in Drive (naam = foto-id, met in de beschrijving de machine en de
   storing). Een telefoon haalt een grote foto pas op als iemand de storing opent, en bewaart hem daarna zelf.
   In de lijst staat een mini-voorbeeld dat in de storing zelf zit. 15 GB is ruim voor tienduizenden foto's.
+- **Mappen per machine** (vanaf app-versie 82): elke nacht zet het script de nieuwe foto's en keuringsrapporten uit
+  de hoofdmap in een submap per machine, bv. **Werkplaatsbord foto's / 0705 Valtra N154**, met een leesbare naam:
+  `2026-12-07 storing - lekt olie links achter - f_abc123.jpg`, `2026-12-07 reparatie - koppeling vervangen - f_….jpg`,
+  `2026-12-07 keuring APK - APK rapport - d_….pdf` of `machinefoto - f_….jpg`. Storingen zonder machine uit de lijst
+  gaan naar **Overig**. Wat net binnenkomt staat tot de volgende nacht in de hoofdmap; foto's waar (nog) geen storing,
+  beurt of machine bij hoort blijven daar ook staan. Meteen ordenen: functie **fotosOrdenenNu** uitvoeren (staat er
+  "Nog niet alles", dan nog een keer). Zoeken in Drive op machinenummer of een woord uit de storing werkt ook.
+  - **Laat het stukje `f_…`/`d_…` aan het eind van de naam staan.** Daaraan vindt de app de foto terug. Verder mag je
+    bestanden gerust hernoemen of naar een andere map slepen (binnen deze Drive), de app vindt ze dan nog steeds.
+  - Heet een machine later anders, dan blijven de oude foto's in de map met de oude naam; nieuwe komen in de nieuwe map.
 
 ## Beheer
 - Blad **data**: één regel per storing, machine of onderhoudsbeurt. Kolom *omschrijving* is leesbaar, kolom *data*

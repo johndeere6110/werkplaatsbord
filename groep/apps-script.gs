@@ -187,9 +187,17 @@ function fotoMap_() {
   props.setProperty('FOTOMAP_ID', m.getId());
   return m;
 }
-function fotoBestand_(map, id) {
-  const it = map.getFilesByName(id + '.jpg');
-  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; }
+function fotoBestand_(map, id) { return zoekBestand_(map, id, [id + '.jpg']); }
+// Een foto/rapport zoeken: eerst in de hoofdmap (nog niet gesorteerd), dan waar ordenen_ hem neerzette (scripteigenschap
+// FD_<id> = Drive-id), als laatste via zoeken in Drive (bv. eigenschap kwijt). Het id staat altijd achteraan in de naam.
+function zoekBestand_(map, id, namen) {
+  for (let i = 0; i < namen.length; i++) { const it = map.getFilesByName(namen[i]); while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; } }
+  const props = PropertiesService.getScriptProperties(), fid = props.getProperty('FD_' + id);
+  if (fid) { try { const f = DriveApp.getFileById(fid); if (!f.isTrashed()) return f; } catch (x) {} }
+  try {
+    const re = new RegExp('(^| )' + id + '\\.(jpg|pdf)$'), it = DriveApp.searchFiles("title contains '" + id + "' and trashed = false");
+    while (it.hasNext()) { const f = it.next(); if (re.test(f.getName())) { props.setProperty('FD_' + id, f.getId()); return f; } }
+  } catch (x) {}
   return null;
 }
 function fotoLees_(id) {
@@ -210,11 +218,59 @@ function fotoSchrijf_(foto) {
   return { ok: true };
 }
 // ---------- Keuringsrapporten (PDF of foto): <id>.pdf of <id>.jpg in dezelfde map ----------
-function bestandZoek_(map, id) {
-  const namen = [id + '.pdf', id + '.jpg'];
-  for (let i = 0; i < namen.length; i++) { const it = map.getFilesByName(namen[i]); while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; } }
-  return null;
+function bestandZoek_(map, id) { return zoekBestand_(map, id, [id + '.pdf', id + '.jpg']); }
+
+// ---------- Foto's en rapporten ordenen: een map per machine, leesbare namen ----------
+// "Werkplaatsbord foto's/0705 Valtra N154/2026-12-07 storing - lekt olie - f_abc.jpg". De telefoon zet een nieuw bestand
+// als <id>.jpg/.pdf in de hoofdmap; dagelijks() (en fotosOrdenenNu) verhuist het zodra het record in blad data staat.
+// Niet gekoppeld (record weg, of nog niet binnen): blijft in de hoofdmap. Machine hernoemd: oude bestanden blijven in de oude map.
+const ORDEN_MAX_MS = 3.5 * 60000;
+function veiligNaam_(s, max) { return String(s == null ? '' : s).replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 60).trim(); }
+function ordenIndex_() {
+  const v = blad_(BLAD, KOP).getDataRange().getValues(), machines = {}, recs = [], idx = {};
+  const dat = function (t) { return t ? Utilities.formatDate(new Date(Number(t)), 'Europe/Amsterdam', 'yyyy-MM-dd') : ''; };
+  for (let i = 1; i < v.length; i++) {
+    let d; try { d = JSON.parse(String(v[i][7])); } catch (x) { continue; }
+    if (!d) continue;
+    const soort = String(v[i][1]), id = String(v[i][0]);
+    if (soort === 'machine') machines[id] = veiligNaam_((d.nr ? d.nr + ' ' : '') + (d.naam || 'Machine'), 60);
+    if (!String(v[i][6]).trim()) recs.push([soort, id, d]);
+  }
+  const zet = function (fid, mid, delen, overig) { idx[fid] = { map: (mid && machines[mid]) || (overig ? 'Overig' : 'Zonder machine'), delen: delen }; };
+  recs.forEach(function (x) {
+    const soort = x[0], id = x[1], d = x[2];
+    if (soort === 'storing') (d.fotos || []).forEach(function (f) { zet(f, d.machineId, [dat(d.t) + ' storing', veiligNaam_(d.tekst, 40)], true); });
+    else if (soort === 'onderhoud') (d.fotos || []).forEach(function (f) { zet(f, d.machineId, [dat(d.t) + ' ' + (d.soort || 'beurt'), veiligNaam_(d.wat, 40)]); });
+    else if (soort === 'machine') (d.fotos || []).forEach(function (f) { zet(f, id, ['machinefoto']); });
+    else if (soort === 'keuring') (d.hist || []).forEach(function (h) {
+      (h.bestanden || []).forEach(function (b) { zet(b.id, d.machineId, [dat(h.t) + ' keuring ' + veiligNaam_(d.soort, 30), veiligNaam_(String(b.naam || '').replace(/\.[A-Za-z0-9]+$/, ''), 40)]); });
+    });
+  });
+  return idx;
 }
+function ordenen_() { // true = alles gedaan; false = tijd op (de volgende run gaat verder)
+  const start = Date.now(), map = fotoMap_(), props = PropertiesService.getScriptProperties(), idx = ordenIndex_(), mappen = {}, los = [];
+  const sub = function (naam) {
+    if (mappen[naam]) return mappen[naam];
+    const it = map.getFoldersByName(naam);
+    return (mappen[naam] = it.hasNext() ? it.next() : map.createFolder(naam));
+  };
+  const it = map.getFiles(); while (it.hasNext()) los.push(it.next());
+  let n = 0;
+  for (let i = 0; i < los.length; i++) {
+    if (Date.now() - start > ORDEN_MAX_MS) { Logger.log('Ordenen: ' + n + ' verplaatst, tijd op, de volgende run gaat verder.'); return false; }
+    const f = los[i], m = /^((?:f|d)_[A-Za-z0-9_]+)\.(jpg|pdf)$/.exec(f.getName()), r = m && idx[m[1]];
+    if (!r || f.isTrashed()) continue;
+    f.setName(r.delen.filter(Boolean).join(' - ') + ' - ' + m[1] + '.' + m[2]);
+    f.moveTo(sub(r.map));
+    try { props.setProperty('FD_' + m[1], f.getId()); } catch (x) {} // eigenschappen vol: dan vindt zoekBestand_ hem via Drive
+    n++;
+  }
+  if (n) Logger.log('Ordenen: ' + n + ' foto\'s/rapporten in de machinemappen gezet.');
+  return true;
+}
+// Met de hand: nu meteen ordenen (anders gebeurt het vanzelf in de nachtrun). Bij heel veel bestanden een paar keer uitvoeren.
+function fotosOrdenenNu() { Logger.log(ordenen_() ? 'Klaar: alles staat in de machinemappen.' : 'Nog niet alles: voer hem nog een keer uit.'); }
 function bestandLees_(id) {
   if (!/^d_[A-Za-z0-9_]+$/.test(id)) return { ok: false, fout: 'bestand' };
   const f = bestandZoek_(fotoMap_(), id);
@@ -386,10 +442,20 @@ function fotosOpruimen() {
   const v = blad_(BLAD, KOP).getDataRange().getValues(), nodig = {};
   for (let i = 1; i < v.length; i++) {
     if (String(v[i][6]).trim()) continue; // weggehaald: foto's mogen weg (storingen, beurten/reparaties en machines)
-    try { (JSON.parse(String(v[i][7])).fotos || []).forEach(function (f) { nodig[f + '.jpg'] = true; }); } catch (x) {}
+    try { (JSON.parse(String(v[i][7])).fotos || []).forEach(function (f) { nodig[f] = true; }); } catch (x) {}
   }
-  const it = fotoMap_().getFiles();
-  while (it.hasNext()) { const f = it.next(); if (/^f_/.test(f.getName()) && !nodig[f.getName()]) f.setTrashed(true); }
+  // hoofdmap en de machinemappen; het id staat achteraan in de naam (f_abc.jpg of "... - f_abc.jpg")
+  const map = fotoMap_(), props = PropertiesService.getScriptProperties(), mappen = [map], sub = map.getFolders();
+  while (sub.hasNext()) mappen.push(sub.next());
+  let n = 0;
+  mappen.forEach(function (mp) {
+    const it = mp.getFiles();
+    while (it.hasNext()) {
+      const f = it.next(), m = /(?:^| )(f_[A-Za-z0-9_]+)\.jpg$/.exec(f.getName());
+      if (m && !nodig[m[1]]) { f.setTrashed(true); props.deleteProperty('FD_' + m[1]); n++; }
+    }
+  });
+  Logger.log(n + " foto's naar de prullenbak.");
 }
 
 // ---------- Overzicht: blad "open storingen" ----------
@@ -593,6 +659,9 @@ function dagelijks() {
     if (props.getProperty('BEREKEND') !== vandaag) { rekenen_(props); props.setProperty('BEREKEND', vandaag); }
     if (props.getProperty('BACKUP_GEMAAKT') !== vandaag) {
       try { backup_(); props.setProperty('BACKUP_GEMAAKT', vandaag); } catch (e) { Logger.log('Backup lukte niet: ' + e); }
+    }
+    if (props.getProperty('GEORDEND') !== vandaag) { // foto's en rapporten in de machinemappen; lukt het niet in één run, dan de volgende
+      try { if (ordenen_()) props.setProperty('GEORDEND', vandaag); } catch (e) { Logger.log('Ordenen lukte niet: ' + e); }
     }
   }
   pushRonde_(props);
