@@ -188,15 +188,25 @@ function fotoMap_() {
   return m;
 }
 function fotoBestand_(map, id) { return zoekBestand_(map, id, [id + '.jpg']); }
-// Een foto/rapport zoeken: eerst in de hoofdmap (nog niet gesorteerd), dan waar ordenen_ hem neerzette (scripteigenschap
-// FD_<id> = Drive-id), als laatste via zoeken in Drive (bv. eigenschap kwijt). Het id staat altijd achteraan in de naam.
+// Blad "fotobestanden": foto-/rapport-id -> Drive-id van het bestand (blijft gelijk bij hernoemen en verplaatsen).
+// In een blad en niet in de scripteigenschappen: die kunnen samen maar 500 kB aan, en daar staan ook de berichten in.
+const FDBLAD = 'fotobestanden', FDKOP = ['id', 'drive-id'];
+function fdZoek_(id) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FDBLAD);
+  if (!sh || sh.getLastRow() < 2) return null;
+  const c = sh.getRange(1, 1, sh.getLastRow(), 1).createTextFinder(id).matchEntireCell(true).findAll();
+  return c.length ? String(sh.getRange(c[c.length - 1].getRow(), 2).getValue()) : null; // de onderste is de nieuwste
+}
+function fdZet_(id, fid) { blad_(FDBLAD, FDKOP).appendRow([id, fid]); }
+// Een foto/rapport zoeken: eerst in de hoofdmap (nog niet gesorteerd), dan via blad fotobestanden (waar ordenen_ hem
+// neerzette), als laatste via zoeken in Drive (bv. regel kwijt). Het id staat altijd achteraan in de naam.
 function zoekBestand_(map, id, namen) {
   for (let i = 0; i < namen.length; i++) { const it = map.getFilesByName(namen[i]); while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) return f; } }
-  const props = PropertiesService.getScriptProperties(), fid = props.getProperty('FD_' + id);
+  const fid = fdZoek_(id);
   if (fid) { try { const f = DriveApp.getFileById(fid); if (!f.isTrashed()) return f; } catch (x) {} }
   try {
     const re = new RegExp('(^| )' + id + '\\.(jpg|pdf)$'), it = DriveApp.searchFiles("title contains '" + id + "' and trashed = false");
-    while (it.hasNext()) { const f = it.next(); if (re.test(f.getName())) { props.setProperty('FD_' + id, f.getId()); return f; } }
+    while (it.hasNext()) { const f = it.next(); if (re.test(f.getName())) { fdZet_(id, f.getId()); return f; } }
   } catch (x) {}
   return null;
 }
@@ -250,6 +260,9 @@ function ordenIndex_() {
 }
 function ordenen_() { // true = alles gedaan; false = tijd op (de volgende run gaat verder)
   const start = Date.now(), map = fotoMap_(), props = PropertiesService.getScriptProperties(), idx = ordenIndex_(), mappen = {}, los = [];
+  props.getKeys().forEach(function (k) { // eerste versie (v82) zette dit in de scripteigenschappen: naar het blad
+    if (k.indexOf('FD_') === 0) { fdZet_(k.slice(3), props.getProperty(k)); props.deleteProperty(k); }
+  });
   const sub = function (naam) {
     if (mappen[naam]) return mappen[naam];
     const it = map.getFoldersByName(naam);
@@ -263,7 +276,7 @@ function ordenen_() { // true = alles gedaan; false = tijd op (de volgende run g
     if (!r || f.isTrashed()) continue;
     f.setName(r.delen.filter(Boolean).join(' - ') + ' - ' + m[1] + '.' + m[2]);
     f.moveTo(sub(r.map));
-    try { props.setProperty('FD_' + m[1], f.getId()); } catch (x) {} // eigenschappen vol: dan vindt zoekBestand_ hem via Drive
+    fdZet_(m[1], f.getId());
     n++;
   }
   if (n) Logger.log('Ordenen: ' + n + ' foto\'s/rapporten in de machinemappen gezet.');
@@ -445,16 +458,21 @@ function fotosOpruimen() {
     try { (JSON.parse(String(v[i][7])).fotos || []).forEach(function (f) { nodig[f] = true; }); } catch (x) {}
   }
   // hoofdmap en de machinemappen; het id staat achteraan in de naam (f_abc.jpg of "... - f_abc.jpg")
-  const map = fotoMap_(), props = PropertiesService.getScriptProperties(), mappen = [map], sub = map.getFolders();
+  const map = fotoMap_(), mappen = [map], sub = map.getFolders(), weg = {};
   while (sub.hasNext()) mappen.push(sub.next());
   let n = 0;
   mappen.forEach(function (mp) {
     const it = mp.getFiles();
     while (it.hasNext()) {
       const f = it.next(), m = /(?:^| )(f_[A-Za-z0-9_]+)\.jpg$/.exec(f.getName());
-      if (m && !nodig[m[1]]) { f.setTrashed(true); props.deleteProperty('FD_' + m[1]); n++; }
+      if (m && !nodig[m[1]]) { f.setTrashed(true); weg[m[1]] = true; n++; }
     }
   });
+  const fd = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FDBLAD); // regels van weggegooide foto's eruit
+  if (fd && n) {
+    const v = fd.getDataRange().getValues(), hou = v.filter(function (r, i) { return i === 0 || !weg[r[0]]; });
+    if (hou.length < v.length) { fd.clearContents(); fd.getRange(1, 1, hou.length, 2).setValues(hou); }
+  }
   Logger.log(n + " foto's naar de prullenbak.");
 }
 

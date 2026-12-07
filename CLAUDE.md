@@ -36,8 +36,11 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   Ordenen (ordenen_, elke nacht na de backup, scripteigenschap GEORDEND = dagNr; met de hand fotosOrdenenNu; stopt na
   ORDEN_MAX_MS en gaat de volgende run verder): bestanden in de hoofdmap waar een niet-weggehaalde regel bij hoort
   (ordenIndex_) gaan naar submap "nr naam" (of "Overig"), naam "yyyy-MM-dd soort - tekst - <id>.ext" of
-  "machinefoto - <id>.jpg"; scripteigenschap FD_<id> = Drive-id. Opzoeken (zoekBestand_): hoofdmap op naam -> FD_<id> ->
+  "machinefoto - <id>.jpg"; blad "fotobestanden" (id, drive-id; fdZet_/fdZoek_, onderste regel wint) onthoudt waar hij staat.
+  Niet in scripteigenschappen: die zijn samen max. 500 kB en BERICHTEN e.d. staan er ook in (oude FD_<id>-eigenschappen
+  zet ordenen_ over naar het blad). Opzoeken (zoekBestand_): hoofdmap op naam -> blad fotobestanden ->
   DriveApp.searchFiles op het id (naam moet op " <id>.jpg/.pdf" eindigen). Het id moet dus altijd achteraan in de naam blijven.
+  fotosOpruimen haalt de regels van weggegooide foto's uit het blad.
   Keuringsrapporten (PDF of foto) als d_... in dezelfde IndexedDB-store en als <id>.pdf/.jpg in dezelfde Drive-map;
   versturen als {bestand: {id, data, omschrijving}}, ophalen met ?bestand=<id>. Alleen als GET bestanden: true geeft
   (ouder script: bestanden blijven in wpbFotoWacht staan). fotosOpruimen raakt alleen f_-bestanden aan en houdt de foto's van elke niet-weggehaalde regel (storing, onderhoud, machine).

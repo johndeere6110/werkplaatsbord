@@ -55,6 +55,8 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   - **Laat het stukje `f_…`/`d_…` aan het eind van de naam staan.** Daaraan vindt de app de foto terug. Verder mag je
     bestanden gerust hernoemen of naar een andere map slepen (binnen deze Drive), de app vindt ze dan nog steeds.
   - Heet een machine later anders, dan blijven de oude foto's in de map met de oude naam; nieuwe komen in de nieuwe map.
+  - Het blad **fotobestanden** in de sheet onthoudt per foto waar hij in Drive staat (vanaf app-versie 83). Niet
+    aanpassen of weghalen; raakt het toch kwijt, dan zoekt het script de foto's op naam in Drive en vult het weer aan.
 
 ## Beheer
 - Blad **data**: één regel per storing, machine of onderhoudsbeurt. Kolom *omschrijving* is leesbaar, kolom *data*
