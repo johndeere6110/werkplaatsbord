@@ -48,7 +48,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   (ouder script: bestanden blijven in wpbFotoWacht staan). fotosOpruimen raakt alleen f_-bestanden aan en houdt de foto's van elke niet-weggehaalde regel (storing, onderhoud, machine).
   Machine van een storing achteraf kiezen: machineKoppelen (knop "Machine koppelen"/"Andere machine", als magStoring().aanpassen;
   zelfde keuzelijst als melden: machineKiezer/machineKiezerHtml/machinesOpVolgorde; bij een andere machine gaat uren eraf).
-  Foto's in een venster (.gallery) worden niet bijgesneden (object-fit: contain): één foto over de volle breedte, meer naast elkaar.
+  Foto's in een venster (.gallery): strook van 240 px met het midden van de foto (object-fit: cover, img met vaste hoogte;
+  height:100% liet alleen de bovenkant zien); aantikken = hele foto in #viewer.
   Foto's bij beurt/reparatie en machine: fotoVeld/fotoKiezer (max. MAXFOTO_EXTRA = 8), Drive-omschrijving via fotoOmschr. Geen video (te groot voor Apps Script/Drive).
   POST met Content-Type text/plain (geen preflight). GET geeft ook soorten (SOORTEN uit het script): soorten die het
   script niet kent (ouder script: alleen storing, machine, onderhoud) houdt de app vast tot het script is bijgewerkt.
