@@ -36,7 +36,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   Ordenen (ordenen_, elke nacht na de backup, scripteigenschap GEORDEND = dagNr; met de hand fotosOrdenenNu; stopt na
   ORDEN_MAX_MS en gaat de volgende run verder): bestanden in de hoofdmap waar een niet-weggehaalde regel bij hoort
   (ordenIndex_) gaan naar submap "nr naam" (of "Overig"), naam "yyyy-MM-dd soort - tekst - <id>.ext" of
-  "machinefoto - <id>.jpg"; blad "fotobestanden" (id, drive-id; fdZet_/fdZoek_, onderste regel wint) onthoudt waar hij staat.
+  "machinefoto - <id>.jpg"; blad "fotobestanden" (id, drive-id, map; fdZet_/fdZoek_, onderste regel wint) onthoudt waar hij
+  staat. Hoort een al geordend bestand in een andere map (storing achteraf gekoppeld, machine andere naam), dan verhuist
+  ordenen_ hem via dat blad (lege map = opzoeken met getParents en invullen).
   Niet in scripteigenschappen: die zijn samen max. 500 kB en BERICHTEN e.d. staan er ook in (oude FD_<id>-eigenschappen
   zet ordenen_ over naar het blad). Opzoeken (zoekBestand_): hoofdmap op naam -> blad fotobestanden ->
   DriveApp.searchFiles op het id (naam moet op " <id>.jpg/.pdf" eindigen). Het id moet dus altijd achteraan in de naam blijven.
@@ -44,6 +46,9 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   Keuringsrapporten (PDF of foto) als d_... in dezelfde IndexedDB-store en als <id>.pdf/.jpg in dezelfde Drive-map;
   versturen als {bestand: {id, data, omschrijving}}, ophalen met ?bestand=<id>. Alleen als GET bestanden: true geeft
   (ouder script: bestanden blijven in wpbFotoWacht staan). fotosOpruimen raakt alleen f_-bestanden aan en houdt de foto's van elke niet-weggehaalde regel (storing, onderhoud, machine).
+  Machine van een storing achteraf kiezen: machineKoppelen (knop "Machine koppelen"/"Andere machine", als magStoring().aanpassen;
+  zelfde keuzelijst als melden: machineKiezer/machineKiezerHtml/machinesOpVolgorde; bij een andere machine gaat uren eraf).
+  Foto's in een venster (.gallery) worden niet bijgesneden (object-fit: contain): één foto over de volle breedte, meer naast elkaar.
   Foto's bij beurt/reparatie en machine: fotoVeld/fotoKiezer (max. MAXFOTO_EXTRA = 8), Drive-omschrijving via fotoOmschr. Geen video (te groot voor Apps Script/Drive).
   POST met Content-Type text/plain (geen preflight). GET geeft ook soorten (SOORTEN uit het script): soorten die het
   script niet kent (ouder script: alleen storing, machine, onderhoud) houdt de app vast tot het script is bijgewerkt.

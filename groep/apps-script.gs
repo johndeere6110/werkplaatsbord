@@ -190,14 +190,14 @@ function fotoMap_() {
 function fotoBestand_(map, id) { return zoekBestand_(map, id, [id + '.jpg']); }
 // Blad "fotobestanden": foto-/rapport-id -> Drive-id van het bestand (blijft gelijk bij hernoemen en verplaatsen).
 // In een blad en niet in de scripteigenschappen: die kunnen samen maar 500 kB aan, en daar staan ook de berichten in.
-const FDBLAD = 'fotobestanden', FDKOP = ['id', 'drive-id'];
+const FDBLAD = 'fotobestanden', FDKOP = ['id', 'drive-id', 'map']; // map: waar ordenen_ hem neerzette (leeg = onbekend)
 function fdZoek_(id) {
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FDBLAD);
   if (!sh || sh.getLastRow() < 2) return null;
   const c = sh.getRange(1, 1, sh.getLastRow(), 1).createTextFinder(id).matchEntireCell(true).findAll();
   return c.length ? String(sh.getRange(c[c.length - 1].getRow(), 2).getValue()) : null; // de onderste is de nieuwste
 }
-function fdZet_(id, fid) { blad_(FDBLAD, FDKOP).appendRow([id, fid]); }
+function fdZet_(id, fid, map) { blad_(FDBLAD, FDKOP).appendRow([id, fid, map || '']); }
 // Een foto/rapport zoeken: eerst in de hoofdmap (nog niet gesorteerd), dan via blad fotobestanden (waar ordenen_ hem
 // neerzette), als laatste via zoeken in Drive (bv. regel kwijt). Het id staat altijd achteraan in de naam.
 function zoekBestand_(map, id, namen) {
@@ -276,10 +276,35 @@ function ordenen_() { // true = alles gedaan; false = tijd op (de volgende run g
     if (!r || f.isTrashed()) continue;
     f.setName(r.delen.filter(Boolean).join(' - ') + ' - ' + m[1] + '.' + m[2]);
     f.moveTo(sub(r.map));
-    fdZet_(m[1], f.getId());
+    fdZet_(m[1], f.getId(), r.map);
     n++;
   }
+  // Al geordend, maar hoort nu in een andere map (storing achteraf aan een machine gekoppeld, andere machine gekozen,
+  // machine heeft een andere naam): verhuizen. Via het blad, dan hoeven niet alle mappen elke nacht langs.
+  const fd = blad_(FDBLAD, FDKOP);
+  if (fd.getRange(1, 3).getValue() !== 'map') fd.getRange(1, 3).setValue('map'); // blad van v83 had twee kolommen
+  const v = fd.getDataRange().getValues(), laatst = {};
+  for (let i = 1; i < v.length; i++) laatst[String(v[i][0])] = { rij: i + 1, fid: String(v[i][1]), map: String(v[i][2] || '') };
+  let m2 = 0;
+  const ids = Object.keys(laatst);
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i], l = laatst[id], r = idx[id];
+    if (!r || l.map === r.map) continue;
+    if (Date.now() - start > ORDEN_MAX_MS) { Logger.log('Ordenen: tijd op, de volgende run gaat verder.'); return false; }
+    let f; try { f = DriveApp.getFileById(l.fid); if (f.isTrashed()) continue; } catch (x) { continue; }
+    if (!l.map) { // nog niet bekend: opzoeken en onthouden
+      const p = f.getParents(); l.map = p.hasNext() ? p.next().getName() : '';
+      fd.getRange(l.rij, 3).setValue(l.map);
+      if (l.map === r.map) continue;
+    }
+    const ext = (/\.(jpg|pdf)$/.exec(f.getName()) || [, 'jpg'])[1];
+    f.setName(r.delen.filter(Boolean).join(' - ') + ' - ' + id + '.' + ext);
+    f.moveTo(sub(r.map));
+    fd.getRange(l.rij, 3).setValue(r.map);
+    m2++;
+  }
   if (n) Logger.log('Ordenen: ' + n + ' foto\'s/rapporten in de machinemappen gezet.');
+  if (m2) Logger.log('Ordenen: ' + m2 + ' naar een andere machinemap verhuisd.');
   return true;
 }
 // Met de hand: nu meteen ordenen (anders gebeurt het vanzelf in de nachtrun). Bij heel veel bestanden een paar keer uitvoeren.
@@ -471,7 +496,7 @@ function fotosOpruimen() {
   const fd = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(FDBLAD); // regels van weggegooide foto's eruit
   if (fd && n) {
     const v = fd.getDataRange().getValues(), hou = v.filter(function (r, i) { return i === 0 || !weg[r[0]]; });
-    if (hou.length < v.length) { fd.clearContents(); fd.getRange(1, 1, hou.length, 2).setValues(hou); }
+    if (hou.length < v.length) { fd.clearContents(); fd.getRange(1, 1, hou.length, 3).setValues(hou.map(function (r) { return [r[0], r[1], r[2] || '']; })); }
   }
   Logger.log(n + " foto's naar de prullenbak.");
 }
