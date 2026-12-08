@@ -911,6 +911,7 @@ function logPush_(regels) {
     const sh = blad_(LOGBLAD, LOGKOP);
     sh.insertRowsAfter(1, regels.length);
     sh.getRange(2, 1, regels.length, LOGKOP.length).setValues(regels);
+    sh.getRange(2, 1, regels.length, 1).setNumberFormat('d-m-yyyy H:mm'); // anders zie je alleen de datum
     const teVeel = sh.getLastRow() - 1 - LOGMAX;
     if (teVeel > 0) sh.deleteRows(LOGMAX + 2, teVeel);
   } catch (e) { Logger.log('Meldingenlog lukte niet: ' + e); } // het log mag een push nooit tegenhouden
