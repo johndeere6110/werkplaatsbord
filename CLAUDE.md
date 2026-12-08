@@ -61,6 +61,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   meldingenUitleg() (met de hand): logt per telefoon instellingen, laatste push en welke berichten hij nog niet kreeg.
   Meldingenlog: blad "meldingenlog" (tijd, aan, wat, gelukt), nieuwste bovenaan, max. 500 (logPush_ in pushNaar_; wie(r) mag een tekst
   teruggeven met wat die telefoon krijgt, anders de tweede parameter van pushNaar_).
+  Blad telefoons heeft ook soort (pc/telefoon/tablet: apparaatSoort() in de app, bij abonnement meegestuurd; push.soort anders
+  meldt pushControle opnieuw aan); telNaam_ = "naam (soort)" in meldingenlog en meldingenUitleg.
   Blad telefoons heeft ook week (dag 1-7 van het overzicht van alles wat te laat is, 'dag' = elke dag, leeg = maandag, 'nee' = nooit;
   berichtenVoor_ geeft van de overzichten alleen het nieuwste;
   push.week in de app; bereken_() levert weekK/weekMet/weekZonder, weekoverzicht_ maakt een bericht soort 'week' met dag;

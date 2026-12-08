@@ -551,7 +551,9 @@ function onEdit(e) {
 // ---------- Pushmeldingen ----------
 const DAG = 86400000;
 const TELBLAD = 'telefoons';
-const TELKOP = ['apparaat', 'naam', 'endpoint', 'p256dh', 'auth', 'dringend', 'keuring', 'bijgewerkt', 'dagen', 'laatste push', 'uur', 'schatting', 'week'];
+const TELKOP = ['apparaat', 'naam', 'endpoint', 'p256dh', 'auth', 'dringend', 'keuring', 'bijgewerkt', 'dagen', 'laatste push', 'uur', 'schatting', 'week', 'soort'];
+// Naam met wat voor apparaat het is (soort komt mee bij het aanmelden; oudere app: leeg tot hij zich opnieuw aanmeldt)
+function telNaam_(r) { return String(r[1] || r[0]) + (r[13] ? ' (' + r[13] + ')' : ''); }
 // week: op welke dag (1 = ma ... 7 = zo) het overzicht komt van alles wat te laat is; 'dag' = elke dag; leeg = maandag, 'nee' = nooit
 function weekDag_(r) { const w = String(r[12] == null ? '' : r[12]).trim(); return w === 'nee' ? '' : /^([1-7]|dag)$/.test(w) ? w : '1'; }
 function wilOverzicht_(week, dag) { return !!week && (week === 'dag' || dag === '*' || week === dag); }
@@ -612,7 +614,7 @@ function abonneer_(app, a) {
   const uur = tijdCel_(a.uur);
   const rij = [app, tekst_(String(a.naam || '').slice(0, 40)), String(a.endpoint), String(a.p256dh || '').slice(0, 200), String(a.auth || '').slice(0, 100),
     a.dringend ? 'ja' : 'nee', a.keuring ? 'ja' : 'nee', new Date(), dagen, Date.now(), uur, a.schatting === false ? 'nee' : 'ja',
-    /^([1-7]|dag|nee)$/.test(String(a.week)) ? String(a.week) : '1'];
+    /^([1-7]|dag|nee)$/.test(String(a.week)) ? String(a.week) : '1', /^(pc|telefoon|tablet)$/.test(String(a.soort)) ? String(a.soort) : ''];
   for (let i = 1; i < v.length; i++) if (String(v[i][0]) === app) { rij[9] = Number(v[i][9]) || Date.now(); sh.getRange(i + 1, 1, 1, TELKOP.length).setValues([rij]); return { ok: true }; }
   sh.appendRow(rij);
   return { ok: true };
@@ -882,7 +884,7 @@ function pushNaar_(wie, wat) {
   for (let i = v.length - 1; i >= 1; i--) {
     if (!v[i][0] || !v[i][2]) continue;
     const w = wie(v[i]);
-    if (w) doelen.push({ rij: i + 1, endpoint: String(v[i][2]), naam: String(v[i][1] || v[i][0]), wat: typeof w === 'string' ? w : (wat || '') });
+    if (w) doelen.push({ rij: i + 1, endpoint: String(v[i][2]), naam: telNaam_(v[i]), wat: typeof w === 'string' ? w : (wat || '') });
   }
   if (!doelen.length) return [];
   const sl = vapid_(), jwt = {};
@@ -925,7 +927,7 @@ function meldingenUitleg() {
       const z = zichtbaar_(b, r, elk);
       return z > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja');
     });
-    regels.push('- ' + (r[1] || app) + ': tijd ' + hm(telTijd_(r)) + ', dagen ' + (r[8] || 'alle') + ', overzicht ' + (weekDag_(r) || 'nooit') + ', dringend ' + r[5] + ', laatste push ' + fmt(r[9]) +
+    regels.push('- ' + telNaam_(r) + ': tijd ' + hm(telTijd_(r)) + ', dagen ' + (r[8] || 'alle') + ', overzicht ' + (weekDag_(r) || 'nooit') + ', dringend ' + r[5] + ', laatste push ' + fmt(r[9]) +
       (waarom.length ? ' | GEEN ochtendmelding: ' + waarom.join(', ') : '') + ' | nog niet gekregen: ' + (krijgt.length ? krijgt.map(function (b) { return b.titel + ' (vanaf ' + fmt(zichtbaar_(b, r, elk)) + ')'; }).join('; ') : 'niks'));
   }
   Logger.log(regels.join('\n'));

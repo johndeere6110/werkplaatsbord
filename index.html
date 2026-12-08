@@ -326,7 +326,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 87; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 88; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1072,6 +1072,14 @@ async function pushConfig(nieuw) {
     await c.put("config", new Response(JSON.stringify(cfg), { headers: { "Content-Type": "application/json" } }));
   } catch (e) {}
 }
+// Wat voor apparaat dit is, voor het blad telefoons en het meldingenlog ("*** (pc)" of "*** (telefoon)")
+const apparaatSoort = () => {
+  const ua = navigator.userAgent || "";
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "tablet";
+  if (/iPhone|iPod/.test(ua) || (/Android/.test(ua) && /Mobile/.test(ua))) return "telefoon";
+  if (/Android/.test(ua)) return "tablet";
+  return "pc";
+};
 async function pushAan(keuze, stil) {
   if (!pushKan()) throw new Error("Deze browser kan geen meldingen ontvangen.");
   if (!sync.vapid) throw new Error("Het Google-script van de groep moet eerst bijgewerkt worden (zie handleiding).");
@@ -1085,9 +1093,9 @@ async function pushAan(keuze, stil) {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(sync.vapid) });
   const j = sub.toJSON();
   await pushConfig(!push.aan);
-  const r = await vraag({ abonnement: { endpoint: j.endpoint, p256dh: (j.keys || {}).p256dh, auth: (j.keys || {}).auth, naam: me, dringend: keuze.dringend, keuring: keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek() } });
+  const r = await vraag({ abonnement: { endpoint: j.endpoint, p256dh: (j.keys || {}).p256dh, auth: (j.keys || {}).auth, naam: me, dringend: keuze.dringend, keuring: keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), soort: apparaatSoort() } });
   if (!r || !r.ok) throw new Error("Aanmelden bij de groep lukte niet" + (r && r.fout ? " (" + r.fout + ")" : "") + ".");
-  push = { aan: true, dringend: !!keuze.dringend, keuring: !!keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), endpoint: j.endpoint, vapid: sync.vapid, t: Date.now() };
+  push = { aan: true, dringend: !!keuze.dringend, keuring: !!keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), endpoint: j.endpoint, vapid: sync.vapid, soort: apparaatSoort(), t: Date.now() };
   store.set("wpbPush", push);
 }
 async function pushUit() {
@@ -1104,7 +1112,7 @@ async function pushControle() {
     let sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
     // Het script gooit een abonnement weg als de pushdienst zegt dat het niet meer bestaat: dan een nieuw aanvragen
     if (sub && sync.aangemeld === false) { await sub.unsubscribe().catch(() => {}); sub = null; }
-    if (!sub || sub.endpoint !== push.endpoint || push.vapid !== sync.vapid || sync.aangemeld === false || Date.now() - (push.t || 0) > 7 * DAY) await pushAan(push, true);
+    if (!sub || sub.endpoint !== push.endpoint || push.vapid !== sync.vapid || sync.aangemeld === false || push.soort !== apparaatSoort() || Date.now() - (push.t || 0) > 7 * DAY) await pushAan(push, true);
     else await pushConfig(false);
   } catch (e) {}
 }
