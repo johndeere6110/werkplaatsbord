@@ -326,7 +326,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 88; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 89; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -475,6 +475,9 @@ const pushTijd = () => tijdLees(push.uur) ?? 7 * 60;
 const tijdVoorScript = min => min % 60 ? tijdTxt(min) : min / 60;
 // Overzicht van alles wat te laat is: elke dag ("dag"), of één dag per week 1 (ma) t/m 7 (zo), "nee" = niet; standaard maandag
 const pushWeek = () => /^([1-7]|dag|nee)$/.test(push.week || "") ? push.week : "1";
+// Onderhoud rekenen met een geschatte urenstand van nu (als de stand oud is): voor de app én de meldingen. wpbSchatting;
+// nog niet gezet = wat er bij de meldingen gekozen was (standaard aan).
+const schattenAan = () => store.get("wpbSchatting", push.schatting !== false) !== false;
 const pushDagen = () => /^[1-7]{1,7}$/.test(push.dagen || "") ? push.dagen : "1234567";
 
 const MACHINELIJST = [ // [nr, naam, kenteken, soort, merk/type, bouwjaar, categorie (index in CATS), urenteller]
@@ -711,7 +714,7 @@ function ohStatus(m) {
   let lvl = "ok"; const parts = [], laat = [];
   const bump = l => { if (l === "late" || (l === "soon" && lvl === "ok")) lvl = l; };
   // uren: met een oude stand rekenen we met een schatting van nu (gemiddeld gebruik), anders met de stand zelf
-  const sch = iv.uren && last.uren != null ? schatting(m) : null;
+  const sch = iv.uren && last.uren != null && schattenAan() ? schatting(m) : null;
   if (iv.uren && m.uren != null && last.uren != null) {
     const nu = sch ? sch.nu : m.uren, r = Math.round((last.uren + iv.uren - nu) / (sch ? 10 : 1)) * (sch ? 10 : 1), g = sch ? "± " : "", gs = sch ? " (geschat)" : "";
     if (r >= 0) parts.push(`nog ${g}${nf(r)} ${eh(m)}${gs}`); else laat.push(`${g}${nf(-r)} ${eh(m)} over tijd${gs}`);
@@ -1093,9 +1096,9 @@ async function pushAan(keuze, stil) {
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(sync.vapid) });
   const j = sub.toJSON();
   await pushConfig(!push.aan);
-  const r = await vraag({ abonnement: { endpoint: j.endpoint, p256dh: (j.keys || {}).p256dh, auth: (j.keys || {}).auth, naam: me, dringend: keuze.dringend, keuring: keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), soort: apparaatSoort() } });
+  const r = await vraag({ abonnement: { endpoint: j.endpoint, p256dh: (j.keys || {}).p256dh, auth: (j.keys || {}).auth, naam: me, dringend: keuze.dringend, keuring: keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: schattenAan(), week: keuze.week || pushWeek(), soort: apparaatSoort() } });
   if (!r || !r.ok) throw new Error("Aanmelden bij de groep lukte niet" + (r && r.fout ? " (" + r.fout + ")" : "") + ".");
-  push = { aan: true, dringend: !!keuze.dringend, keuring: !!keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: keuze.schatting !== false, week: keuze.week || pushWeek(), endpoint: j.endpoint, vapid: sync.vapid, soort: apparaatSoort(), t: Date.now() };
+  push = { aan: true, dringend: !!keuze.dringend, keuring: !!keuze.keuring, dagen: keuze.dagen || pushDagen(), uur: keuze.uur ?? tijdVoorScript(pushTijd()), schatting: schattenAan(), week: keuze.week || pushWeek(), endpoint: j.endpoint, vapid: sync.vapid, soort: apparaatSoort(), t: Date.now() };
   store.set("wpbPush", push);
 }
 async function pushUit() {
@@ -1562,7 +1565,7 @@ function machineDetail(mid) {
     <div class="kv">
       <div><span>Status</span>${m.archief ? '<span class="chip none">Ingeruild</span>' : `<span class="chip ${s.lvl}">${OHL[s.lvl]}</span>`}</div>
       ${s.lvl !== "none" && !m.archief ? `<div><span>Volgende beurt</span><span>${esc(s.txt)}</span></div>` : ""}
-      ${(() => { const sch = m.archief ? null : schatting(m); return sch ? `<div><span>${isKm(m) ? "Km" : "Uren"} nu (geschat)</span><span>± ${nf(Math.round(sch.nu / 10) * 10)} · ${isKm(m) ? "rijdt" : "draait"} ${sch.seizoen ? "in deze tijd" : "gemiddeld"} ± ${nf(Math.round(sch.perDag * 7))} ${ehK(m)}/week${sch.seizoen ? ` (${sch.seizoen}; gemiddeld ± ${nf(Math.round(sch.gem * 7))})` : ""}</span></div>` : ""; })()}
+      ${(() => { const sch = m.archief || !schattenAan() ? null : schatting(m); return sch ? `<div><span>${isKm(m) ? "Km" : "Uren"} nu (geschat)</span><span>± ${nf(Math.round(sch.nu / 10) * 10)} · ${isKm(m) ? "rijdt" : "draait"} ${sch.seizoen ? "in deze tijd" : "gemiddeld"} ± ${nf(Math.round(sch.perDag * 7))} ${ehK(m)}/week${sch.seizoen ? ` (${sch.seizoen}; gemiddeld ± ${nf(Math.round(sch.gem * 7))})` : ""}</span></div>` : ""; })()}
       <div><span>Laatste beurt</span><span>${lo ? `${fmtDate(lo.t)}${lo.uren != null ? " · " + nf(lo.uren) + " " + ehK(m) : ""}` : "nog niet vastgelegd"}</span></div>
       <div><span>Interval</span><span>${ivTxt(m.interval || {}, m)}</span></div>
     </div>
@@ -2115,8 +2118,7 @@ function meldingenHTML() {
   if (!sync.vapid) return `<p class="hint">${sync.soorten ? "Het Google-script van de groep moet eerst bijgewerkt worden (zie handleiding)." : "Nog niet bijgewerkt met de groep. Probeer het zo nog eens."}</p>`;
   return `<label class="check"><input id="pD" type="checkbox" ${push.dringend !== false ? "checked" : ""}> Dringende storingen (meteen)</label>
     ${isMonteur() ? `<label class="check"><input id="pK" type="checkbox" ${push.keuring !== false ? "checked" : ""}> Keuringen en onderhoud (dagelijks)</label>
-    <label class="check"><input id="pS" type="checkbox" ${push.schatting !== false ? "checked" : ""}> Onderhoud: rekenen met geschatte urenstand</label>
-    <p class="hint" style="margin:-6px 0 0 34px">Is de urenstand oud, dan schat de app hoe ver de machine nu is (gemiddeld gebruik). Uit: alleen met de ingevulde stand.</p>` : ""}
+` : ""}
     <div class="field"><span class="lbl">Op welke dagen</span>
       <div class="cats wrap" id="pDag">${DAGEN.map(([n, l]) => `<button type="button" data-d="${n}" aria-pressed="${pushDagen().includes(n)}">${l}</button>`).join("")}</div>
       <p class="hint">Wat er op je vrije dagen gebeurt, krijg je de eerstvolgende dag dat je aan staat.</p></div>
@@ -2145,7 +2147,7 @@ function meldingenKnoppen(ov) {
     bezig(aan, true);
     const kies = (sel, anders) => { const el = ov.querySelector(sel); return el ? el.checked : anders; };
     // gewone leden: alleen dringende storingen (keuringen en onderhoud zijn voor de monteurs)
-    try { await pushAan({ dringend: ov.querySelector("#pD").checked, keuring: isMonteur() && kies("#pK", push.keuring !== false), schatting: kies("#pS", push.schatting !== false), dagen, uur: ov.querySelector("#pUur") ? tijdVoorScript(tijdLees(ov.querySelector("#pUur").value) ?? pushTijd()) : tijdVoorScript(pushTijd()), week: ov.querySelector("#pW") ? ov.querySelector("#pW").value : pushWeek() }); toast(push.aan ? "Meldingen staan aan" : "Opgeslagen"); instellingen(); }
+    try { await pushAan({ dringend: ov.querySelector("#pD").checked, keuring: isMonteur() && kies("#pK", push.keuring !== false), schatting: schattenAan(), dagen, uur: ov.querySelector("#pUur") ? tijdVoorScript(tijdLees(ov.querySelector("#pUur").value) ?? pushTijd()) : tijdVoorScript(pushTijd()), week: ov.querySelector("#pW") ? ov.querySelector("#pW").value : pushWeek() }); toast(push.aan ? "Meldingen staan aan" : "Opgeslagen"); instellingen(); }
     catch (e) { fout(String(e && e.message || e)); bezig(aan, false); }
   };
   const t = ov.querySelector("#pTest");
@@ -2187,6 +2189,9 @@ function instellingen(daarna) {
     ${groepAan() && monteur.rollen ? `<p class="hint">${monteur.ok ? (monteurGoed() ? "Je bent monteur op dit apparaat: je kunt alles. Wil je dat niet meer, vraag dan of je regel in blad monteurs weg mag." : "Je bent monteur: je kunt alles.") : "Gewoon lid: storingen melden en aanvullen, je eigen storing afvinken en urenstanden doorgeven." + (monteur.code && monteur.apparaatRol ? " (Die monteurscode klopt niet.)" : "")}</p>` : ""}
     ${groepAan() && isMonteur() ? controleWaarschuwing() : ""}
     ${GROEP_URL_VAST ? "" : `<div class="field"><label for="gUrl">Web-app-URL <span>(van het Google-script, eindigt op /exec)</span></label><input id="gUrl" type="url" value="${esc(store.get("wpbGroepUrl", ""))}" autocomplete="off" spellcheck="false"></div>`}
+    ${isMonteur() ? `<span class="lbl">Onderhoud</span>
+    <label class="check"><input id="sSch" type="checkbox" ${schattenAan() ? "checked" : ""}> Rekenen met geschatte urenstand</label>
+    <p class="hint" style="margin:-6px 0 0 34px">Is de urenstand ouder dan een week, dan schat de app hoe ver de machine nu is (gemiddeld gebruik). Uit: alleen met de laatst ingevulde stand. Geldt voor de app en voor je meldingen.</p>` : ""}
     <p class="err" id="err" hidden></p>
     <div class="actions"><button class="btn primary groot" id="sOk">Opslaan</button>${groepAan() ? '<button class="btn" id="sNu">Nu bijwerken</button>' : ""}</div>
     ${groepAan() ? `<span class="lbl">Meldingen op dit apparaat</span>${meldingenHTML()}` : ""}
@@ -2206,7 +2211,12 @@ function instellingen(daarna) {
       const mIn = ov.querySelector("#gMont"), mc = mIn ? mIn.value.trim() : monteur.code;
       if (mc !== monteur.code) { monteur.code = mc; store.set("wpbMonteur", monteur); }
       if (codeAnders) { sync.laatst = 0; sync.fout = ""; if (push.aan) pushConfig(false); }
-      closeSheet(); toast("Opgeslagen"); statusTekst();
+      const schI = ov.querySelector("#sSch");
+      if (schI && schI.checked !== schattenAan()) {
+        store.set("wpbSchatting", schI.checked);
+        if (push.aan && groepAan() && sync.vapid) pushAan(push, true).catch(() => {}); // ook de meldingen (blad telefoons) bijwerken
+      }
+      closeSheet(); toast("Opgeslagen"); statusTekst(); render();
       if (groepAan()) syncNu();
       daarna && daarna();
     };
