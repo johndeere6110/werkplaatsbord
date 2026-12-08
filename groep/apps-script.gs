@@ -902,6 +902,34 @@ function pushNaar_(wie, wat) {
   }));
   return codes;
 }
+// Met de hand uitvoeren: per telefoon waarom hij wel/geen ochtendmelding krijgt (dezelfde regels als pushRonde_).
+function meldingenUitleg() {
+  const props = PropertiesService.getScriptProperties(), nu = Date.now(), elk = props.getProperty('ELK_UUR') === '1';
+  const fmt = function (t) { return Number(t) ? Utilities.formatDate(new Date(Number(t)), 'Europe/Amsterdam', 'EEE d-M H:mm') : '-'; };
+  const hm = function (m) { return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); };
+  let l = []; try { l = JSON.parse(props.getProperty('BERICHTEN') || '[]'); } catch (e) {}
+  const regels = ['Laatste run dagelijks: ' + fmt(props.getProperty('DAGELIJKS_T')) + (elk ? '' : ' (LET OP: ELK_UUR staat niet aan, voer meldingenInstellen uit)'),
+    'Vandaag is dag ' + vandaagDag_() + ' (1 = ma). Berichten van de laatste dagen:'];
+  l.filter(function (b) { return b.t > nu - 4 * DAG && b.soort !== 'test'; }).forEach(function (b) {
+    regels.push('  ' + fmt(b.t) + ' ' + b.soort + (b.dag ? ' (overzicht voor dag ' + b.dag + ')' : '') + (b.variant ? ' [' + b.variant + ']' : '') + (b.stil ? ' [nacht]' : '') + ': ' + b.titel);
+  });
+  const v = telBlad_().getDataRange().getValues();
+  regels.push('Telefoons (' + (v.length - 1) + '):');
+  for (let i = 1; i < v.length; i++) {
+    const r = v[i]; if (!r[0]) continue;
+    const sinds = Number(r[9]) || (nu - DAG), app = String(r[0]), waarom = [];
+    if (!r[2]) waarom.push('geen endpoint');
+    if (!dagOk_(r)) waarom.push('vandaag staat uit (dagen ' + r[8] + ')');
+    if (String(r[6]) !== 'ja') waarom.push('ochtendmelding staat uit');
+    const krijgt = l.filter(function (b) {
+      const z = zichtbaar_(b, r, elk);
+      return z > sinds && !b.voor && (!b.variant || b.variant === variant_(r)) && (b.soort === 'dringend' ? String(r[5]) === 'ja' && b.niet !== app : b.soort === 'week' ? String(r[6]) === 'ja' && wilOverzicht_(weekDag_(r), b.dag) : String(r[6]) === 'ja');
+    });
+    regels.push('- ' + (r[1] || app) + ': tijd ' + hm(telTijd_(r)) + ', dagen ' + (r[8] || 'alle') + ', overzicht ' + (weekDag_(r) || 'nooit') + ', dringend ' + r[5] + ', laatste push ' + fmt(r[9]) +
+      (waarom.length ? ' | GEEN ochtendmelding: ' + waarom.join(', ') : '') + ' | nog niet gekregen: ' + (krijgt.length ? krijgt.map(function (b) { return b.titel + ' (vanaf ' + fmt(zichtbaar_(b, r, elk)) + ')'; }).join('; ') : 'niks'));
+  }
+  Logger.log(regels.join('\n'));
+}
 // ---------- Meldingenlog: blad "meldingenlog", nieuwste bovenaan, de laatste 500 ----------
 // Tijd = wanneer het script hem verstuurde en Google/Apple hem aannam (gelukt = ja). Kwam hij veel later binnen, dan lag het aan de telefoon.
 const LOGBLAD = 'meldingenlog', LOGKOP = ['tijd', 'aan', 'wat', 'gelukt'], LOGMAX = 500;

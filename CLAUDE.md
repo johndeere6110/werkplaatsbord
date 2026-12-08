@@ -58,6 +58,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   code, apparaat en laatst staan in de cache "wpb-push" (sleutel "config", gezet door de app). Abonnementen in blad
   "telefoons"; POST {abonnement}, {afmelden}, {testmelding}; GET met &apparaat= geeft aangemeld (false = opnieuw
   aanvragen). Elke POST stuurt apparaat mee (geen push naar jezelf). Trigger dagelijks() via meldingenInstellen().
+  meldingenUitleg() (met de hand): logt per telefoon instellingen, laatste push en welke berichten hij nog niet kreeg.
   Meldingenlog: blad "meldingenlog" (tijd, aan, wat, gelukt), nieuwste bovenaan, max. 500 (logPush_ in pushNaar_; wie(r) mag een tekst
   teruggeven met wat die telefoon krijgt, anders de tweede parameter van pushNaar_).
   Blad telefoons heeft ook week (dag 1-7 van het overzicht van alles wat te laat is, 'dag' = elke dag, leeg = maandag, 'nee' = nooit;
