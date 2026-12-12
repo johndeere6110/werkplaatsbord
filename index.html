@@ -330,7 +330,7 @@ body.geentoegang .bottombar{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 90; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 91; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1067,12 +1067,14 @@ async function syncNu() {
     if (veranderd) render();
   } catch (e) {
     const fm = String(e && e.message);
-    if (fm === "wacht" || fm === "geblokkeerd") zetToegang(fm === "wacht" ? "wacht" : "nee");
+    if (fm === "wacht" || fm === "geblokkeerd" || fm === "code") zetToegang(fm === "wacht" ? "wacht" : fm === "code" ? "code" : "nee");
+    if (fm === "geblokkeerd" || fm === "code") pushHierAf();
     sync.fout = fm === "code" ? "Groepscode klopt niet" : fm === "wacht" ? "Wacht op goedkeuring" : fm === "geblokkeerd" ? "Geen toegang"
       : (navigator.onLine ? "Bijwerken lukte niet, probeert het zo opnieuw" : "Geen bereik, probeert het later opnieuw");
   } finally {
     sync.bezig = false; statusTekst();
-    if (toegang) planSync(toegang === "wacht" ? 20000 : 300000); // wachten op goedkeuring: elke 20 s kijken
+    if (toegang === "code") { /* pas weer proberen als de code verandert (Instellingen of uitnodigingslink) */ }
+    else if (toegang) planSync(toegang === "wacht" ? 20000 : 300000); // wachten op goedkeuring: elke 20 s kijken
     else if (nogEens || teVersturen().length) planSync(nogEens ? 300 : 30000);
   }
 }
@@ -1131,6 +1133,12 @@ async function pushUit() {
 }
 // Bij het bijwerken: abonnement nog in orde? Zo niet (verlopen, nieuwe sleutel, toestemming weg) stil opnieuw aanmelden.
 let pushGecontroleerd = false;
+// Groepscode klopt niet meer of geblokkeerd: het abonnement hier opzeggen. De volgende push geeft dan 410 en het script haalt
+// de regel uit blad telefoons. push.aan blijft staan: met de goede code meldt pushControle hem vanzelf weer aan.
+async function pushHierAf() {
+  pushGecontroleerd = false;
+  try { if (!pushKan()) return; const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) {}
+}
 async function pushControle() {
   if (pushGecontroleerd || !push.aan || !pushKan() || !groepAan() || !sync.vapid) return;
   pushGecontroleerd = true;
@@ -1289,11 +1297,19 @@ function render() {
       <button class="btn primary" type="button" id="naarInst">Groepscode invullen</button></div>`);
     $("#naarInst").onclick = () => instellingen();
   }
-  const dicht = groepAan() && !!toegang;
+  // Niks laten zien: nog niet toegelaten of geblokkeerd (whitelist), groepscode klopt niet meer, of uit de groep gestapt
+  // (code weggehaald of vinkje uit) terwijl hier nog gegevens van de groep staan.
+  const los = !groepAan() && !!store.get("wpbLaatst", 0), dicht = los || (groepAan() && !!toegang);
   document.body.classList.toggle("geentoegang", dicht);
-  if (dicht) { // whitelist: nog niet toegelaten of geblokkeerd. Dan niks laten zien.
+  if (dicht) {
     $("#mcats").hidden = true;
-    $("#view").innerHTML = toegang === "wacht"
+    $("#view").innerHTML = los ? `<div class="melding-box"><b>Niet aangesloten bij de werkplaats</b>
+        <p class="hint" style="margin:6px 0 10px">Zonder groepscode zie je niks. Open de uitnodigingslink die je hebt gekregen, of vul de groepscode in bij Instellingen.</p>
+        <button class="btn primary" type="button" id="naarInst">Groepscode invullen</button></div>`
+      : toegang === "code" ? `<div class="melding-box"><b>Groepscode klopt niet (meer)</b>
+        <p class="hint" style="margin:6px 0 10px">De code van de werkplaats is veranderd, of er staat een tikfout in. Open de nieuwe uitnodigingslink, of vul de goede code in bij Instellingen.</p>
+        <button class="btn primary" type="button" id="naarInst">Groepscode invullen</button></div>`
+      : toegang === "wacht"
       ? `<div class="melding-box"><b>Wacht op goedkeuring</b>
         <p class="hint" style="margin:6px 0 10px">Dit apparaat is nieuw bij de werkplaats. Een monteur moet het eerst toelaten (bij Instellingen, Apparaten). Daarna komt alles vanzelf binnen.</p>
         <p class="hint" style="margin:0 0 10px">De monteur ziet je als: <b>${esc(me || "nog geen naam")}</b> (${apparaatSoort()})</p>
@@ -2258,7 +2274,7 @@ function instellingen(daarna) {
       groep = { code, aan }; store.set("wpbGroep", groep);
       const mIn = ov.querySelector("#gMont"), mc = mIn ? mIn.value.trim() : monteur.code;
       if (mc !== monteur.code) { monteur.code = mc; store.set("wpbMonteur", monteur); }
-      if (codeAnders) { sync.laatst = 0; sync.fout = ""; if (push.aan) pushConfig(false); }
+      if (codeAnders) { sync.laatst = 0; sync.fout = ""; if (toegang === "code") zetToegang(""); if (push.aan) pushConfig(false); }
       const schI = ov.querySelector("#sSch");
       if (schI && schI.checked !== schattenAan()) {
         store.set("wpbSchatting", schI.checked);
@@ -2328,7 +2344,7 @@ function neemUitnodiging() {
   store.del("wpbGroepUitnodiging");
   if (!code) return false;
   groep = { code: String(code).trim(), aan: true }; store.set("wpbGroep", groep);
-  sync.laatst = 0; statusTekst(); if (groepAan()) syncNu();
+  sync.laatst = 0; if (toegang === "code") zetToegang(""); statusTekst(); if (groepAan()) syncNu();
   toast("Je doet mee met de groep");
   return true;
 }

@@ -6,7 +6,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Taal in de app: Nederlands, komma als decimaalteken, informeel en kort.
 - Opslag: localStorage wordt gedeeld met de Perceelkaart en de Zaaihulp (zelfde github.io-domein). Alleen sleutels die
   met "wpb" beginnen: wpbData ({machines, meldingen, onderhoud, keuringen, meta, dirty}), wpbNaam, wpbGroep ({code, aan}),
-  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat; nieuwe: 16 willekeurige tekens via crypto), wpbToegang (whitelist: "wacht" of "nee" zolang het script dit apparaat weigert; weg = ok), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen, apparaatRol}: monteurscode (leeg zodra het script het apparaat heeft goedgekeurd) en laatste antwoord van het script), wpbSchatting (onderhoud rekenen met geschatte urenstand, voor app én meldingen; schattenAan(), niet gezet = push.schatting; in Instellingen onder Onderhoud, alleen monteurs), wpbPush
+  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat; nieuwe: 16 willekeurige tekens via crypto), wpbToegang (whitelist: "wacht" of "nee" zolang het script dit apparaat weigert, "code" als de groepscode niet (meer) klopt; weg = ok), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen, apparaatRol}: monteurscode (leeg zodra het script het apparaat heeft goedgekeurd) en laatste antwoord van het script), wpbSchatting (onderhoud rekenen met geschatte urenstand, voor app én meldingen; schattenAan(), niet gezet = push.schatting; in Instellingen onder Onderhoud, alleen monteurs), wpbPush
   ({aan, dringend, keuring, schatting (volgt wpbSchatting, gaat mee naar het script), dagen ("1234567", 1 = ma), uur (tijd ochtendmelding: heel uur als getal, anders "7:15"; tijdLees rondt af op een kwartier, 6:30-19:00), week ("1"-"7", "dag" of "nee"), endpoint, vapid, t}). Verander bestaande
   sleutels niet. Foto's (1600 px, jpeg 0,8, data-URL) staan in IndexedDB: database "werkplaatsbord", store "fotos", sleutel = foto-id (f_...).
   Een storing heeft ook thumb: mini-voorbeeld (200 px) van de eerste foto, voor de lijst; alleen tonen als isBeeld().
@@ -94,6 +94,10 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   blokkeren haalt de regel uit telefoons). pushNaar_ slaat niet-toegelaten apparaten over (nietToegelaten_). App: vraag()
   stuurt altijd apparaat, naam en soort mee; bij wacht/nee alleen een melding in #view (geen onderbalk), sync elke 20 s
   (wacht) of 5 min (nee); monteurs: melding bovenin als er een wacht, en apparatenScherm (Instellingen → Apparaten beheren).
+  Ook niks tonen (versie 91) als de groepscode niet meer klopt (fout 'code': wpbToegang "code", pas opnieuw proberen na een
+  andere code) en zonder groep als dit apparaat al eens bijwerkte (wpbLaatst). Gegevens blijven staan (niet wissen).
+  Bij code of geblokkeerd zegt pushHierAf het push-abonnement op (410 ruimt de regel op); push.aan blijft, zodat
+  pushControle hem met de goede code weer aanmeldt.
 - Uitnodiging: installeren.html?groep=<code> zet wpbGroepUitnodiging; de app pakt die op bij starten,
   visibilitychange en het storage-event. De app zelf met ?groep=<code> werkt ook.
 - Urenstand is een momentopname: urenDatum(m) (urenT of afgeleid). Is die ouder dan een week, dan rekent ohStatus met een
