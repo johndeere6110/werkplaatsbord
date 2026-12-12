@@ -53,6 +53,79 @@ function monteurVan_(app, code, naam) {
   return true;
 }
 function rollenAan_() { return !!PropertiesService.getScriptProperties().getProperty('MONTEURSCODE'); }
+
+// ---------- Toegang per apparaat (whitelist) ----------
+// Blad "apparaten": elk apparaat dat zich meldt komt erin (apparaat, naam, soort, toegang, sinds, laatst gezien).
+// toegang: ja = mag erin, nee = geblokkeerd (altijd), wacht = nog niet goedgekeurd. Scripteigenschap GOEDKEUREN = 1
+// (een monteur zet dat aan in de app, of met de hand): een nieuw apparaat krijgt "wacht" en krijgt niks tot een monteur
+// hem toelaat. Uit: een nieuw apparaat krijgt meteen "ja" (zo komen de bestaande apparaten er vanzelf in te staan).
+// Met de hand in het blad "ja"/"nee" typen werkt ook.
+const APPBLAD = 'apparaten', APPKOP = ['apparaat', 'naam', 'soort', 'toegang', 'sinds', 'laatst gezien'];
+function appGeldig_(a) { return /^a_[A-Za-z0-9]{4,40}$/.test(a); }
+function goedkeurenAan_() { return PropertiesService.getScriptProperties().getProperty('GOEDKEUREN') === '1'; }
+function toegangVan_(st, aan) { st = String(st || '').trim().toLowerCase(); return st === 'nee' ? 'nee' : st === 'ja' || !aan ? 'ja' : 'wacht'; }
+function soortOk_(s) { return /^(pc|telefoon|tablet)$/.test(String(s)) ? String(s) : ''; }
+function tijdVan_(x) { return x instanceof Date ? x.getTime() : Number(x) || 0; }
+function toegang_(app, naam, soort) {
+  app = String(app || '').trim(); naam = String(naam || '').trim().slice(0, 40); soort = soortOk_(soort);
+  const aan = goedkeurenAan_();
+  if (!appGeldig_(app)) return aan ? 'wacht' : 'ja';    // zonder apparaat-id (heel oude app) alleen als goedkeuren uit staat
+  const sh = blad_(APPBLAD, APPKOP);
+  const zoek = function () {
+    const v = sh.getDataRange().getValues();
+    for (let i = 1; i < v.length; i++) if (String(v[i][0]).trim() === app) {
+      // naam/soort bijwerken als die veranderd is, en "laatst gezien" hooguit een keer per 6 uur (scheelt schrijven)
+      if ((naam && naam !== String(v[i][1])) || (soort && soort !== String(v[i][2])) || Date.now() - tijdVan_(v[i][5]) > 6 * 3600000) {
+        sh.getRange(i + 1, 2, 1, 2).setValues([[tekst_(naam || String(v[i][1])), soort || String(v[i][2])]]);
+        sh.getRange(i + 1, 6).setValue(new Date());
+      }
+      return toegangVan_(v[i][3], aan);
+    }
+    return null;
+  };
+  const t = zoek(); if (t) return t;
+  const lock = LockService.getDocumentLock(); lock.waitLock(20000); // niet het scriptslot: dat kan doPost al hebben
+  try {
+    const t2 = zoek(); if (t2) return t2;                 // net tegelijk door een ander verzoek toegevoegd
+    sh.appendRow([app, tekst_(naam), soort, aan ? 'wacht' : 'ja', new Date(), new Date()]);
+  } finally { lock.releaseLock(); }
+  return aan ? 'wacht' : 'ja';
+}
+function apparatenLijst_() {
+  const aan = goedkeurenAan_();
+  return blad_(APPBLAD, APPKOP).getDataRange().getValues().slice(1).filter(function (r) { return appGeldig_(String(r[0]).trim()); }).map(function (r) {
+    return { id: String(r[0]).trim(), naam: String(r[1]), soort: String(r[2]), toegang: toegangVan_(r[3], aan), sinds: tijdVan_(r[4]), laatst: tijdVan_(r[5]) };
+  });
+}
+// Alleen een monteur: { goedkeuren: true/false } en/of { toegang: { id, toegang: 'ja'|'nee' } }
+function toegangZet_(van, b) {
+  if (!monteurVan_(van, b.monteur, b.naam)) return { ok: false, fout: 'geen monteur' };
+  const props = PropertiesService.getScriptProperties(), sh = blad_(APPBLAD, APPKOP);
+  if (b.goedkeuren === true && !goedkeurenAan_()) {
+    // Aanzetten: wat al meedeed (meldingen aan of monteur) en nog niet in het blad staat, telt als goedgekeurd
+    const v = sh.getDataRange().getValues(), er = {}, bij = [];
+    v.slice(1).forEach(function (r) { er[String(r[0]).trim()] = 1; });
+    const voeg = function (id, naam, soort) { id = String(id).trim(); if (appGeldig_(id) && !er[id]) { er[id] = 1; bij.push([id, tekst_(String(naam || '').slice(0, 40)), soortOk_(soort), 'ja', new Date(), '']); } };
+    blad_(TELBLAD, TELKOP).getDataRange().getValues().slice(1).forEach(function (r) { voeg(r[0], r[1], r[13]); });
+    blad_(MONTBLAD, MONTKOP).getDataRange().getValues().slice(1).forEach(function (r) { voeg(r[0], r[1], ''); });
+    if (bij.length) sh.getRange(sh.getLastRow() + 1, 1, bij.length, APPKOP.length).setValues(bij);
+    props.setProperty('GOEDKEUREN', '1');
+  } else if (b.goedkeuren === false) props.deleteProperty('GOEDKEUREN');
+  const t = b.toegang;
+  if (t && appGeldig_(String(t.id)) && /^(ja|nee)$/.test(String(t.toegang))) {
+    if (String(t.id) === String(van)) return { ok: false, fout: 'eigen apparaat' };
+    const v = sh.getDataRange().getValues();
+    for (let i = 1; i < v.length; i++) if (String(v[i][0]).trim() === String(t.id)) sh.getRange(i + 1, 4).setValue(String(t.toegang));
+    if (t.toegang === 'nee') afmelden_(String(t.id)); // geen meldingen meer naar dat apparaat
+  }
+  return { ok: true, goedkeuren: goedkeurenAan_(), apparaten: apparatenLijst_() };
+}
+// Apparaten die geen push meer mogen krijgen (geblokkeerd, of wachten terwijl goedkeuren aan staat)
+function nietToegelaten_() {
+  const aan = goedkeurenAan_(), uit = {};
+  blad_(APPBLAD, APPKOP).getDataRange().getValues().slice(1).forEach(function (r) { if (toegangVan_(r[3], aan) !== 'ja') uit[String(r[0]).trim()] = 1; });
+  return uit;
+}
 function magLid_(r, oud) {
   const soort = String(r.soort), d = r.data || {};
   const oudWeg = oud ? !!String(oud[6]).trim() : false;
@@ -104,6 +177,8 @@ function antwoord_(o) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (!codeOk_(p.code)) return antwoord_({ ok: false, fout: 'code' });
+  const toe = toegang_(p.apparaat, p.naam, p.soort);
+  if (toe !== 'ja') return antwoord_({ ok: false, fout: toe === 'nee' ? 'geblokkeerd' : 'wacht' });
   if (p.foto) return antwoord_(fotoLees_(String(p.foto)));
   if (p.bestand) return antwoord_(bestandLees_(String(p.bestand)));
   if (p.berichten != null) return antwoord_(berichtenVoor_(String(p.apparaat || ''), Number(p.berichten) || 0));
@@ -115,7 +190,8 @@ function doGet(e) {
     rijen.push({ id: String(r[0]), soort: String(r[1]), van: String(r[3]), gewijzigd: Number(r[4]) || 0, weg: weg, data: weg ? '' : String(r[7]) });
   }
   const uit = { ok: true, rijen: rijen, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: Date.now(), rollen: rollenAan_(), monteur: monteurVan_(p.apparaat, p.monteur, p.naam), apparaatRol: true,
-    dagelijks: Number(PropertiesService.getScriptProperties().getProperty('DAGELIJKS_T')) || 0 };
+    dagelijks: Number(PropertiesService.getScriptProperties().getProperty('DAGELIJKS_T')) || 0, goedkeuren: goedkeurenAan_() };
+  if (uit.monteur) uit.apparaten = apparatenLijst_(); // alleen monteurs zien (en beheren) de apparaten
   if (p.apparaat) uit.aangemeld = !!telefoon_(String(p.apparaat)); // telefoon staat (nog) in blad "telefoons"
   return antwoord_(uit);
 }
@@ -125,6 +201,8 @@ function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (x) { return antwoord_({ ok: false, fout: 'json' }); }
   if (!codeOk_(b && b.code)) return antwoord_({ ok: false, fout: 'code' });
+  const toe = toegang_(b.apparaat, b.naam, b.soort);
+  if (toe !== 'ja') return antwoord_({ ok: false, fout: toe === 'nee' ? 'geblokkeerd' : 'wacht' });
   const geweigerd = [];
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -134,6 +212,7 @@ function doPost(e) {
     if (b.abonnement) return antwoord_(abonneer_(String(b.apparaat || ''), b.abonnement));
     if (b.afmelden) return antwoord_(afmelden_(String(b.apparaat || '')));
     if (b.testmelding) return antwoord_(testmelding_(String(b.apparaat || '')));
+    if (b.toegang || typeof b.goedkeuren === 'boolean') return antwoord_(toegangZet_(String(b.apparaat || ''), b));
     const dringend = [], isMonteur = monteurVan_(b.apparaat, b.monteur, b.naam);
     const sh = blad_(BLAD, KOP), v = sh.getDataRange().getValues(), waar = {};
     for (let i = 1; i < v.length; i++) if (v[i][0]) waar[String(v[i][0])] = i + 1;
@@ -880,9 +959,9 @@ function datum_(ts) { return Utilities.formatDate(new Date(ts), 'Europe/Amsterda
 // Lege push naar de telefoons waarvoor wie(rij) true geeft. Weg-abonnementen (404/410) worden opgeruimd.
 // wie(r) geeft true/false, of een tekst met wat hij krijgt (voor het meldingenlog); anders staat daar wat.
 function pushNaar_(wie, wat) {
-  const sh = telBlad_(), v = sh.getDataRange().getValues(), doelen = [];
+  const sh = telBlad_(), v = sh.getDataRange().getValues(), doelen = [], nee = nietToegelaten_();
   for (let i = v.length - 1; i >= 1; i--) {
-    if (!v[i][0] || !v[i][2]) continue;
+    if (!v[i][0] || !v[i][2] || nee[String(v[i][0]).trim()]) continue;
     const w = wie(v[i]);
     if (w) doelen.push({ rij: i + 1, endpoint: String(v[i][2]), naam: telNaam_(v[i]), wat: typeof w === 'string' ? w : (wat || '') });
   }

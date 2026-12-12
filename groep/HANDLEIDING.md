@@ -130,6 +130,17 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   - Iemand geen monteur meer? Haal zijn regel weg in blad monteurs. Een nieuwe code laat de regels in blad monteurs
     staan; die is alleen voor nieuwe apparaten. Let op: wie aan een goedgekeurd apparaat zit (bv. de werkplaats-pc), is
     monteur.
+- **Apparaten goedkeuren (whitelist, vanaf app-versie 90):** elk apparaat dat bijwerkt komt in blad **apparaten**
+  (apparaat, naam, soort, toegang, sinds, laatst gezien). Een monteur zet in de app bij Instellingen → **Apparaten
+  beheren** het vinkje **Nieuwe apparaten eerst goedkeuren** aan (scripteigenschap `GOEDKEUREN` = 1). Daarna ziet een
+  nieuw apparaat niks, ook niet met de goede groepscode, tot een monteur hem toelaat. De monteurs zien bovenin de app een
+  melding als er een wacht. Zo maakt een uitgelekte groepscode niet meer uit.
+  - Volgorde: eerst dit script plakken en een nieuwe versie implementeren, dan iedereen de app een keer laten openen
+    (dan komen ze met toegang **ja** in het blad), en pas dan het vinkje aanzetten. Bij aanzetten tellen apparaten uit
+    blad telefoons en monteurs ook als goedgekeurd. Kijk daarna de lijst even na en blokkeer wat je niet kent.
+  - **Blokkeren** (iemand weg, telefoon kwijt): in de app bij Apparaten beheren, of zet in blad apparaten bij toegang
+    **nee**. Dat geldt altijd, ook als goedkeuren uit staat. Zo'n apparaat krijgt niks meer en ook geen meldingen.
+  - Met de hand toelaten: zet toegang op **ja**. Een monteur kan zijn eigen apparaat niet blokkeren.
 - **Weekoverzicht:** naast de ochtendmelding (die elk ding maar één keer meldt) komt er één keer per week een melding met
   alles wat nog te laat is: onderhoud en verlopen keuringen. Welke dag kies je per telefoon in de app (Meldingen →
   Overzicht van wat te laat is: elke dag, één dag per week (standaard maandag) of niet). Uitproberen: kies de functie **weekoverzichtNu** en klik op Uitvoeren; dan krijgt

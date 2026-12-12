@@ -197,6 +197,10 @@ textarea{min-height:84px;resize:vertical}
 select.kies{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;min-height:46px;font-size:16px;color:var(--fg)}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .check{display:flex;gap:10px;align-items:center;font-size:.95rem}
+.apprij{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.apprij .hint{margin:2px 0 0}.apprij .actions{margin:0;flex:none}
+.melding-box{margin:0 0 12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+body.geentoegang .bottombar{display:none}
 .check input{width:22px;height:22px}
 .mpick{display:flex;flex-wrap:wrap;gap:6px;max-height:200px;overflow:auto;padding:2px}
 .mpick button{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:7px 11px;font-weight:500;font-size:.94rem;text-align:left;min-height:42px}
@@ -326,7 +330,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 <script>
 (function(){
 "use strict";
-const VERSIE = 89; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 90; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -455,7 +459,15 @@ const magStoring = x => { // wat mag ik met deze storing?
 const groepUrl = () => GROEP_URL_VAST || store.get("wpbGroepUrl", "");
 const groepAan = () => !!(groep.aan && groep.code && groepUrl());
 // Pushmeldingen: vast id per apparaat (wpbApparaat) en de keuze van dit apparaat (wpbPush)
-const apparaatId = (() => { let a = store.get("wpbApparaat", ""); if (!/^a_[A-Za-z0-9]+$/.test(a)) { a = "a_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); store.set("wpbApparaat", a); } return a; })();
+// Nieuw apparaat: 16 willekeurige tekens (crypto). Met de whitelist is dit id samen met de groepscode de sleutel.
+const apparaatId = (() => { let a = store.get("wpbApparaat", ""); if (!/^a_[A-Za-z0-9]+$/.test(a)) {
+  const t = "abcdefghijklmnopqrstuvwxyz0123456789";
+  try { a = "a_" + Array.from(crypto.getRandomValues(new Uint8Array(16)), b => t[b % 36]).join(""); }
+  catch (e) { a = "a_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  store.set("wpbApparaat", a); } return a; })();
+// Toegang van dit apparaat volgens het script (whitelist): "" = ok, "wacht" = nog niet goedgekeurd, "nee" = geblokkeerd
+let toegang = store.get("wpbToegang", "");
+const zetToegang = t => { if (t === toegang) return; toegang = t; t ? store.set("wpbToegang", t) : store.del("wpbToegang"); render(); };
 let push = store.get("wpbPush", { aan: false, dringend: true, keuring: true });
 const DAGEN = [["1", "ma"], ["2", "di"], ["3", "wo"], ["4", "do"], ["5", "vr"], ["6", "za"], ["7", "zo"]];
 // Tijd van de ochtendmelding per kwartier (6:30-19:00; daarbuiten stille uren in het script). push.uur is een heel uur (7) of "7:15".
@@ -924,8 +936,9 @@ async function vraag(body, foto) {
   try {
     const code = groep.code.trim(), opts = { signal: ac ? ac.signal : undefined, cache: "no-store" };
     const res = body
-      ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId, naam: me }, monteur.code ? { monteur: monteur.code } : {}, body)) }))
-      : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : "&apparaat=" + encodeURIComponent(apparaatId) + "&naam=" + encodeURIComponent(me) + (monteur.code ? "&monteur=" + encodeURIComponent(monteur.code) : "")), opts);
+      ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId, naam: me, soort: apparaatSoort() }, monteur.code ? { monteur: monteur.code } : {}, body)) }))
+      : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + "&apparaat=" + encodeURIComponent(apparaatId) + "&naam=" + encodeURIComponent(me) + "&soort=" + apparaatSoort()
+          + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : (monteur.code ? "&monteur=" + encodeURIComponent(monteur.code) : "")), opts);
     return await res.json();
   } finally { if (t) clearTimeout(t); }
 }
@@ -982,15 +995,20 @@ async function syncNu() {
     const r = await vraag(null);
     if (!r || !r.ok) throw new Error(r && r.fout || "ophalen");
     const kKonNiet = !kanDelen("keuring");
+    let veranderd = false;
     sync.soorten = Array.isArray(r.soorten) ? r.soorten.map(String) : OUDE_SOORTEN;
     sync.vapid = typeof r.vapid === "string" ? r.vapid : "";
     if (r.bestanden && !sync.bestanden && store.get("wpbFotoWacht", []).some(x => x.startsWith("d_"))) nogEens = true;
     sync.bestanden = !!r.bestanden;
     sync.aangemeld = r.aangemeld;
+    // Whitelist (nieuwer script): of goedkeuren aan staat, en voor monteurs de apparaten
+    const wachtVoor = (sync.apparaten || []).filter(a => a.toegang === "wacht").length;
+    sync.goedkeuren = "goedkeuren" in r ? !!r.goedkeuren : undefined;
+    sync.apparaten = Array.isArray(r.apparaten) ? r.apparaten : null;
+    if ((sync.apparaten || []).filter(a => a.toegang === "wacht").length !== wachtVoor) veranderd = true;
     sync.dagelijks = "dagelijks" in r ? Number(r.dagelijks) || 0 : undefined; // ouder script: onbekend
     if (kKonNiet && kanDelen("keuring") && teVersturen().length) nogEens = true; // script net bijgewerkt: keuringen meteen sturen
     const opServer = new Set();
-    let veranderd = false;
     if ("rollen" in r) {
       const was = isMonteur();
       monteur.rollen = !!r.rollen; monteur.ok = !!r.monteur;
@@ -1042,15 +1060,20 @@ async function syncNu() {
     }
     bewaar();
     sync.laatst = Date.now(); store.set("wpbLaatst", sync.laatst); sync.fout = "";
+    if (toegang) { zetToegang(""); veranderd = false; } // weer toegelaten (zetToegang tekent al)
     pushControle();
     if (lijstInlezen()) { veranderd = true; nogEens = true; }
     if (store.get("wpbLijst", 0) >= LIJST_VERSIE) excelInlezen(); // na de machinelijst (machines moeten er zijn)
     if (veranderd) render();
   } catch (e) {
-    sync.fout = String(e && e.message) === "code" ? "Groepscode klopt niet" : (navigator.onLine ? "Bijwerken lukte niet, probeert het zo opnieuw" : "Geen bereik, probeert het later opnieuw");
+    const fm = String(e && e.message);
+    if (fm === "wacht" || fm === "geblokkeerd") zetToegang(fm === "wacht" ? "wacht" : "nee");
+    sync.fout = fm === "code" ? "Groepscode klopt niet" : fm === "wacht" ? "Wacht op goedkeuring" : fm === "geblokkeerd" ? "Geen toegang"
+      : (navigator.onLine ? "Bijwerken lukte niet, probeert het zo opnieuw" : "Geen bereik, probeert het later opnieuw");
   } finally {
     sync.bezig = false; statusTekst();
-    if (nogEens || teVersturen().length) planSync(nogEens ? 300 : 30000);
+    if (toegang) planSync(toegang === "wacht" ? 20000 : 300000); // wachten op goedkeuring: elke 20 s kijken
+    else if (nogEens || teVersturen().length) planSync(nogEens ? 300 : 30000);
   }
 }
 function statusTekst() {
@@ -1265,6 +1288,27 @@ function render() {
       <p class="hint" style="margin:6px 0 10px">Open de uitnodigingslink die je hebt gekregen, of vul de groepscode in bij Instellingen. Daarna komen de machines, storingen en onderhoud vanzelf binnen.</p>
       <button class="btn primary" type="button" id="naarInst">Groepscode invullen</button></div>`);
     $("#naarInst").onclick = () => instellingen();
+  }
+  const dicht = groepAan() && !!toegang;
+  document.body.classList.toggle("geentoegang", dicht);
+  if (dicht) { // whitelist: nog niet toegelaten of geblokkeerd. Dan niks laten zien.
+    $("#mcats").hidden = true;
+    $("#view").innerHTML = toegang === "wacht"
+      ? `<div class="melding-box"><b>Wacht op goedkeuring</b>
+        <p class="hint" style="margin:6px 0 10px">Dit apparaat is nieuw bij de werkplaats. Een monteur moet het eerst toelaten (bij Instellingen, Apparaten). Daarna komt alles vanzelf binnen.</p>
+        <p class="hint" style="margin:0 0 10px">De monteur ziet je als: <b>${esc(me || "nog geen naam")}</b> (${apparaatSoort()})</p>
+        ${me ? "" : '<button class="btn primary" type="button" id="naarInst">Naam invullen</button>'}</div>`
+      : `<div class="melding-box"><b>Geen toegang</b>
+        <p class="hint" style="margin:6px 0 0">Dit apparaat is geblokkeerd voor de werkplaats. Klopt dat niet? Vraag het aan een monteur.</p></div>`;
+    const ni = $("#naarInst"); ni && (ni.onclick = () => instellingen());
+    return;
+  }
+  const wachten = groepAan() && isMonteur() ? (sync.apparaten || []).filter(a => a.toegang === "wacht") : [];
+  if (wachten.length) {
+    $("#view").insertAdjacentHTML("afterbegin", `<div class="melding-box"><b>${wachten.length === 1 ? "Een nieuw apparaat wacht" : wachten.length + " nieuwe apparaten wachten"} op goedkeuring</b>
+      <p class="hint" style="margin:6px 0 10px">${wachten.map(a => esc(a.naam || "Geen naam") + (a.soort ? " (" + esc(a.soort) + ")" : "")).join(", ")}</p>
+      <button class="btn primary" type="button" id="naarApp">Bekijken</button></div>`);
+    $("#naarApp").onclick = () => apparatenScherm();
   }
   vulFotos($("#view"));
   if (view === "meldingen") { $("#navMeld").setAttribute("aria-current", "page"); $("#navMach").removeAttribute("aria-current"); }
@@ -2192,6 +2236,10 @@ function instellingen(daarna) {
     ${isMonteur() ? `<span class="lbl">Onderhoud</span>
     <label class="check"><input id="sSch" type="checkbox" ${schattenAan() ? "checked" : ""}> Rekenen met geschatte urenstand</label>
     <p class="hint" style="margin:-6px 0 0 34px">Is de urenstand ouder dan een week, dan schat de app hoe ver de machine nu is (gemiddeld gebruik). Uit: alleen met de laatst ingevulde stand. Geldt voor de app en voor je meldingen.</p>` : ""}
+    ${groepAan() && isMonteur() && sync.goedkeuren !== undefined ? (() => { const w = (sync.apparaten || []).filter(a => a.toegang === "wacht").length;
+      return `<span class="lbl">Apparaten</span>
+    <p class="hint">${sync.goedkeuren ? "Een nieuw apparaat moet eerst worden toegelaten door een monteur." : "Iedereen met de groepscode komt erin. Zet goedkeuren aan om dat dicht te zetten."}</p>
+    <div class="actions"><button class="btn${w ? " primary" : ""}" type="button" id="sApp">Apparaten beheren${w ? ` (${w} wacht)` : ""}</button></div>`; })() : ""}
     <p class="err" id="err" hidden></p>
     <div class="actions"><button class="btn primary groot" id="sOk">Opslaan</button>${groepAan() ? '<button class="btn" id="sNu">Nu bijwerken</button>' : ""}</div>
     ${groepAan() ? `<span class="lbl">Meldingen op dit apparaat</span>${meldingenHTML()}` : ""}
@@ -2221,11 +2269,54 @@ function instellingen(daarna) {
       daarna && daarna();
     };
     const nu = ov.querySelector("#sNu"); nu && (nu.onclick = () => { syncNu(); toast("Bijwerken…"); });
+    const sa = ov.querySelector("#sApp"); sa && (sa.onclick = () => apparatenScherm());
     meldingenKnoppen(ov);
     const vak = ov.querySelector("#sLinkTxt");
     ov.querySelector("#sLink").onclick = () => kopieer(installLink(false), vak);
     const lg = ov.querySelector("#sLinkG"); lg && (lg.onclick = () => kopieer(installLink(true), vak));
     if (!me) ov.querySelector("#sNaam").focus();
+  });
+}
+// Whitelist: apparaten toelaten, weigeren en blokkeren (alleen monteurs; het script controleert dat ook)
+function apparatenScherm() {
+  pagina("app", () => apparatenScherm());
+  const g = { wacht: [], ja: [], nee: [] };
+  (sync.apparaten || []).forEach(a => (g[a.toegang] || g.ja).push(a));
+  g.ja.sort((a, b) => (b.laatst || 0) - (a.laatst || 0));
+  const wanneer = t => t ? fmtDate(t) + " " + fmtTijd(t) : "onbekend";
+  const rij = (a, knoppen) => `<div class="apprij"><div><b>${esc(a.naam || "Geen naam")}</b>${a.soort ? ` <small>(${esc(a.soort)})</small>` : ""}${a.id === apparaatId ? " <small>· dit apparaat</small>" : ""}
+    <p class="hint">${a.toegang === "wacht" ? "Meldde zich " + wanneer(a.sinds) : "Laatst gezien " + wanneer(a.laatst || a.sinds)}</p></div>
+    ${a.id === apparaatId ? "" : `<div class="actions">${knoppen}</div>`}</div>`;
+  openSheet(`${head("Apparaten")}
+    <label class="check"><input id="aGoed" type="checkbox" ${sync.goedkeuren ? "checked" : ""}> Nieuwe apparaten eerst goedkeuren</label>
+    <p class="hint" style="margin:-6px 0 0 34px">Aan: wie de groepscode heeft maar nog niet is toegelaten, ziet niks tot een monteur hem hier toelaat. Uit: iedereen met de groepscode komt erin. Geblokkeerd blijft altijd geblokkeerd.</p>
+    <p class="err" id="err" hidden></p>
+    ${g.wacht.length ? `<span class="lbl">Wacht op goedkeuring</span>${g.wacht.map(a => rij(a, `<button class="btn primary" type="button" data-ja="${esc(a.id)}">Toelaten</button><button class="btn" type="button" data-nee="${esc(a.id)}">Weigeren</button>`)).join("")}` : ""}
+    <span class="lbl">Toegelaten (${g.ja.length})</span>
+    ${g.ja.map(a => rij(a, `<button class="btn warn" type="button" data-blok="${esc(a.id)}">Blokkeren</button>`)).join("") || '<p class="hint">Nog niks.</p>'}
+    ${g.nee.length ? `<span class="lbl">Geblokkeerd (${g.nee.length})</span>${g.nee.map(a => rij(a, `<button class="btn" type="button" data-ja="${esc(a.id)}">Toch toelaten</button>`)).join("")}` : ""}
+    <p class="hint">Kan ook in de Google Sheet: blad apparaten, kolom toegang op ja of nee.</p>`, ov => {
+    const err = ov.querySelector("#err");
+    const stuur = async (body, knop) => {
+      err.hidden = true; if (knop) knop.disabled = true;
+      try {
+        const r = await vraag(body);
+        if (!r || !r.ok) throw new Error(r && r.fout || "");
+        sync.goedkeuren = !!r.goedkeuren; sync.apparaten = Array.isArray(r.apparaten) ? r.apparaten : [];
+        render(); apparatenScherm();
+      } catch (e) {
+        const f = String(e && e.message);
+        err.textContent = f === "geen monteur" ? "Dat kan alleen een monteur." : f === "eigen apparaat" ? "Je eigen apparaat kun je niet blokkeren." : "Lukte niet. Probeer het zo nog eens.";
+        err.hidden = false; if (knop) knop.disabled = false;
+        return false;
+      }
+      return true;
+    };
+    const cb = ov.querySelector("#aGoed");
+    cb.onchange = async () => { const aan = cb.checked; cb.disabled = true; if (!(await stuur({ goedkeuren: aan }))) { cb.checked = !aan; cb.disabled = false; } else toast(aan ? "Goedkeuren staat aan" : "Goedkeuren staat uit"); };
+    ov.querySelectorAll("[data-ja]").forEach(b => b.onclick = () => stuur({ toegang: { id: b.dataset.ja, toegang: "ja" } }, b));
+    ov.querySelectorAll("[data-nee]").forEach(b => b.onclick = () => stuur({ toegang: { id: b.dataset.nee, toegang: "nee" } }, b));
+    ov.querySelectorAll("[data-blok]").forEach(b => armed(b, "Zeker? Tik nog eens", () => stuur({ toegang: { id: b.dataset.blok, toegang: "nee" } }, b)));
   });
 }
 // Uitnodiging: installeren.html?groep=<code> zet hem klaar, of de app zelf geopend met ?groep=<code>
