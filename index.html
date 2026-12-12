@@ -330,7 +330,7 @@ body.geentoegang .bottombar{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 93; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 94; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -1159,7 +1159,7 @@ function render() {
   if (dicht) {
     $("#mcats").hidden = true;
     $("#view").innerHTML = naam ? `<div class="melding-box"><b>Hoe heet je?</b>
-        <p class="hint" style="margin:6px 0 10px">Vul eerst je naam in. Die staat bij je meldingen, en de monteur ziet hem als dit apparaat toegang vraagt.</p>
+        <p class="hint" style="margin:6px 0 10px">Vul eerst je naam in. Die staat bij je meldingen, dan weten de anderen bij vragen bij wie ze moeten zijn.</p>
         <div class="field"><label for="vNaam">Jouw naam</label><input id="vNaam" type="text" value="${esc(me)}" autocomplete="given-name" placeholder="Bijv. Henk" maxlength="30"></div>
         <p class="err" id="vErr" hidden></p>
         <button class="btn primary" type="button" id="vOk">Verder</button></div>`
