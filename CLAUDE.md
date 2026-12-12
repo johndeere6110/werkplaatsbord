@@ -97,6 +97,12 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   andere code) en zonder groep als dit apparaat al eens bijwerkte (wpbLaatst). Gegevens blijven staan (niet wissen).
   Bij code of geblokkeerd zegt pushHierAf het push-abonnement op (410 ruimt de regel op); push.aan blijft, zodat
   pushControle hem met de goede code weer aanmeldt.
+- Naam verplicht (versie 93): in de groep zonder goede naam (naamNodig: naamFout(me)) toont render alleen "Hoe heet je?"
+  (#vNaam/#vOk) en gaan er geen verzoeken naar het script (vraag gooit "naam", syncNu stopt), zodat een apparaat zich nooit
+  zonder naam aanmeldt. naamFout weigert onzin: alleen letters/spatie/.'-, 2-30 tekens, met klinker, geen NAAM_ONZIN
+  ("test", "asdf", ...), geen herhaling ("aaaa", "hahaha") of toetsenbordrij. naamNet: spaties opschonen, eerste letter
+  hoofdletter. Ook bij Instellingen en "Gemeld door"; bij onderhoud alleen overnemen als eigen naam als hij goed is (kan een
+  bedrijf zijn). Alleen in de app: het script controleert de naam niet, de whitelist is het echte slot.
 - Uitnodiging: installeren.html?groep=<code> zet wpbGroepUitnodiging; de app pakt die op bij starten,
   visibilitychange en het storage-event. De app zelf met ?groep=<code> werkt ook.
 - Urenstand is een momentopname: urenDatum(m) (urenT of afgeleid). Is die ouder dan een week, dan rekent ohStatus met een

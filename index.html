@@ -330,7 +330,7 @@ body.geentoegang .bottombar{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 92; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 93; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -430,6 +430,26 @@ function verwijder(soort, id) {
 const nieuwId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 let me = store.get("wpbNaam", "");
+// Naam van wie dit apparaat gebruikt: verplicht in de groep (de monteur ziet hem bij het goedkeuren), en geen onzin
+// zoals ".", "1234", "test" of "asdf". naamNet: spaties opschonen en eerste letter hoofdletter. naamFout: "" = goed.
+const NAAM_ONZIN = ["test", "testje", "tester", "naam", "mijnnaam", "jouwnaam", "ik", "jij", "iemand", "niemand", "onbekend", "anoniem",
+  "geen", "nee", "ja", "ok", "oke", "hoi", "hallo", "hey", "abc", "xxx", "asdf", "qwerty", "admin", "user", "gebruiker", "lid",
+  "telefoon", "tablet", "pc", "computer", "laptop", "lol", "haha", "bla", "blabla", "nvt", "x"];
+function naamNet(n) { n = String(n || "").replace(/\s+/g, " ").trim(); return n ? n.charAt(0).toUpperCase() + n.slice(1) : n; }
+function naamFout(n) {
+  n = naamNet(n);
+  if (!n) return "Vul je naam in.";
+  if (n.length > 30) return "Die naam is te lang (max. 30 tekens).";
+  if (!/^[\p{L}][\p{L} .'-]*$/u.test(n)) return "Gebruik alleen letters in je naam (geen cijfers of tekens).";
+  const l = n.normalize("NFD").replace(/[^\p{L}]/gu, "").toLowerCase();
+  if (l.length < 2) return "Vul je echte naam in (minstens 2 letters).";
+  if (NAAM_ONZIN.includes(l) || /^(.)\1+$/.test(l) || /^(.{1,3})\1{2,}$/.test(l) || !/[aeiouy]/.test(l)
+    || (l.length >= 3 && ["qwertyuiop", "asdfghjkl", "zxcvbnm", "abcdefghijklmnopqrstuvwxyz"].some(r => r.includes(l))))
+    return "Vul je echte naam in, zodat de anderen weten wie het is.";
+  return "";
+}
+// In de groep zonder (goede) naam: niks laten zien en niks versturen, eerst de naam invullen.
+const naamNodig = () => groepAan() && !!naamFout(me);
 let groep = store.get("wpbGroep", { code: "", aan: false });
 // Rollen: monteurs (monteurscode, MONTEURSCODE in het script) mogen alles; gewone leden alleen storingen melden, aanvullen,
 // eigen storing afvinken (en het eerste uur aanpassen/weghalen) en urenstanden doorgeven. Het script controleert het ook.
@@ -763,6 +783,7 @@ const OUDE_SOORTEN = ["storing", "machine", "onderhoud"];
 const kanDelen = soort => (sync.soorten || OUDE_SOORTEN).includes(soort);
 const teVersturen = () => [...dirty].filter(id => !meta[id] || kanDelen(meta[id].s));
 async function vraag(body, foto) {
+  if (naamNodig()) throw new Error("naam");
   const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac ? setTimeout(() => ac.abort(), 30000) : null;
   try {
     const code = groep.code.trim(), opts = { signal: ac ? ac.signal : undefined, cache: "no-store" };
@@ -789,6 +810,7 @@ function planSync(ms) { if (!tabActief) return; if (!groepAan()) { statusTekst()
 async function syncNu() {
   if (!tabActief) return;
   if (!groepAan() || sync.bezig) return;
+  if (naamNodig()) { statusTekst(); return; }
   sync.bezig = true; statusTekst();
   let nogEens = false;
   try {
@@ -913,6 +935,7 @@ function statusTekst() {
   const el = $("#syncstat"), t = $("#syncTxt");
   el.className = "syncstat";
   if (!groepAan()) { t.textContent = groep.aan && !groepUrl() ? "Groep nog niet ingesteld" : "Alleen op deze telefoon"; return; }
+  if (naamNodig()) { el.classList.add("fout"); t.textContent = "Eerst je naam invullen"; return; }
   if (sync.bezig) { el.classList.add("bezig"); t.textContent = "Bijwerken…"; return; }
   if (sync.fout) { el.classList.add("fout"); t.textContent = sync.fout; return; }
   el.classList.add("ok");
@@ -1130,11 +1153,17 @@ function render() {
   }
   // Niks laten zien: nog niet toegelaten of geblokkeerd (whitelist), groepscode klopt niet meer, of uit de groep gestapt
   // (code weggehaald of vinkje uit) terwijl hier nog gegevens van de groep staan.
-  const los = !groepAan() && !!store.get("wpbLaatst", 0), dicht = los || (groepAan() && !!toegang);
+  const los = !groepAan() && !!store.get("wpbLaatst", 0), naam = !los && naamNodig() && toegang !== "nee";
+  const dicht = los || naam || (groepAan() && !!toegang);
   document.body.classList.toggle("geentoegang", dicht);
   if (dicht) {
     $("#mcats").hidden = true;
-    $("#view").innerHTML = los ? `<div class="melding-box"><b>Niet aangesloten bij de werkplaats</b>
+    $("#view").innerHTML = naam ? `<div class="melding-box"><b>Hoe heet je?</b>
+        <p class="hint" style="margin:6px 0 10px">Vul eerst je naam in. Die staat bij je meldingen, en de monteur ziet hem als dit apparaat toegang vraagt.</p>
+        <div class="field"><label for="vNaam">Jouw naam</label><input id="vNaam" type="text" value="${esc(me)}" autocomplete="given-name" placeholder="Bijv. Henk" maxlength="30"></div>
+        <p class="err" id="vErr" hidden></p>
+        <button class="btn primary" type="button" id="vOk">Verder</button></div>`
+      : los ? `<div class="melding-box"><b>Niet aangesloten bij de werkplaats</b>
         <p class="hint" style="margin:6px 0 10px">Zonder groepscode zie je niks. Open de uitnodigingslink die je hebt gekregen, of vul de groepscode in bij Instellingen.</p>
         <button class="btn primary" type="button" id="naarInst">Groepscode invullen</button></div>`
       : toegang === "code" ? `<div class="melding-box"><b>Groepscode klopt niet (meer)</b>
@@ -1143,11 +1172,19 @@ function render() {
       : toegang === "wacht"
       ? `<div class="melding-box"><b>Wacht op goedkeuring</b>
         <p class="hint" style="margin:6px 0 10px">Dit apparaat is nieuw bij de werkplaats. Een monteur moet het eerst toelaten (bij Instellingen, Apparaten). Daarna komt alles vanzelf binnen.</p>
-        <p class="hint" style="margin:0 0 10px">De monteur ziet je als: <b>${esc(me || "nog geen naam")}</b> (${apparaatSoort()})</p>
-        ${me ? "" : '<button class="btn primary" type="button" id="naarInst">Naam invullen</button>'}</div>`
+        <p class="hint" style="margin:0">De monteur ziet je als: <b>${esc(me)}</b> (${apparaatSoort()}). Klopt dat niet? Pas het aan bij Instellingen (⚙ rechtsboven).</p></div>`
       : `<div class="melding-box"><b>Geen toegang</b>
         <p class="hint" style="margin:6px 0 0">Dit apparaat is geblokkeerd voor de werkplaats. Klopt dat niet? Vraag het aan een monteur.</p></div>`;
     const ni = $("#naarInst"); ni && (ni.onclick = () => instellingen());
+    const vOk = $("#vOk");
+    if (vOk) {
+      const inp = $("#vNaam"), vErr = $("#vErr");
+      const ok = () => {
+        const f = naamFout(inp.value); if (f) { vErr.textContent = f; vErr.hidden = false; inp.focus(); return; }
+        me = naamNet(inp.value); store.set("wpbNaam", me); setWho(); sync.fout = ""; render(); syncNu();
+      };
+      vOk.onclick = ok; inp.onkeydown = e => { if (e.key === "Enter") ok(); };
+    }
     return;
   }
   const wachten = groepAan() && isMonteur() ? (sync.apparaten || []).filter(a => a.toegang === "wacht") : [];
@@ -1303,12 +1340,12 @@ function newMelding(preMach) {
       if (!tekst && !st.fotos.length) return fail("Zet er een foto of een korte omschrijving bij.");
       if (!st.prio) return fail("Kies of het dringend is of kan wachten.");
       if (st.machineId && waarschuwEenKeer(err, urenRaar(mach(st.machineId), u), u)) return;
-      if (!door) return fail("Vul je naam in.");
-      if (door !== me) { me = door; store.set("wpbNaam", me); setWho(); }
+      if (naamFout(door)) return fail(naamFout(door));
+      if (naamNet(door) !== me) { me = naamNet(door); store.set("wpbNaam", me); setWho(); }
       const ids = [];
       for (const f of st.fotos) { try { await fotoDb.set(f.id, f.data); fotoMem.set(f.id, f.data); ids.push(f.id); } catch (e) { toast("Een foto kon niet bewaard worden"); } }
       if (ids.length) store.set("wpbFotoWacht", store.get("wpbFotoWacht", []).concat(ids));
-      const x = { id: nieuwId("s_"), machineId: st.machineId, tekst: tekst || "(zie foto)", prio: st.prio, status: "open", door, fotos: ids, uren: u, t: Date.now() };
+      const x = { id: nieuwId("s_"), machineId: st.machineId, tekst: tekst || "(zie foto)", prio: st.prio, status: "open", door: naamNet(door), fotos: ids, uren: u, t: Date.now() };
       if (st.overig) x.machineVrij = vr;
       if (st.fotos.length && ids.includes(st.fotos[0].id)) x.thumb = st.fotos[0].thumb;
       wijzig("storing", x);
@@ -1517,7 +1554,7 @@ function ohForm(mid, oid) {
       if (m.urenteller && u == null && !(o && o.uren == null) && !ov.querySelector('#osrt [data-s="reparatie"][aria-pressed="true"]')) return fail(`Vul de ${standNaam(m)} in, anders kan de volgende beurt niet berekend worden.`);
       if (!door) return fail("Vul in wie het gedaan heeft.");
       if ((!o || o.uren !== u) && waarschuwEenKeer(err, urenRaar(m, u, Math.min(vanDag(d), Date.now())), u)) return;
-      if (!o && door !== me) { me = door; store.set("wpbNaam", me); setWho(); }
+      if (!o && door !== me && !naamFout(door)) { me = naamNet(door); store.set("wpbNaam", me); setWho(); }
       const ts = Math.min(vanDag(d), Date.now());
       const srt = ov.querySelector('#osrt [aria-pressed="true"]').dataset.s;
       const n = Object.assign({}, o || { id: nieuwId("o_"), machineId: mid }, { t: ts, uren: u, wat: wat || OHSOORT[srt], door });
@@ -2097,11 +2134,11 @@ function instellingen(daarna) {
     ov.querySelector("#sOk").onclick = () => {
       const naam = ov.querySelector("#sNaam").value.trim(), aan = ov.querySelector("#gAan").checked, code = ov.querySelector("#gCode").value.trim();
       const urlI = ov.querySelector("#gUrl"), err = ov.querySelector("#err");
-      if (!naam) { err.textContent = "Vul je naam in."; err.hidden = false; return; }
+      const nf = naamFout(naam); if (nf) { err.textContent = nf; err.hidden = false; return; }
       if (aan && !code) { err.textContent = "Vul de groepscode in, of zet het vinkje uit."; err.hidden = false; return; }
       if (urlI) { const u = urlI.value.trim(); if (aan && u && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { err.textContent = "De web-app-URL moet beginnen met https://script.google.com/ en eindigen op /exec."; err.hidden = false; return; } store.set("wpbGroepUrl", u); }
       const codeAnders = code !== groep.code;
-      me = naam; store.set("wpbNaam", me); setWho();
+      me = naamNet(naam); store.set("wpbNaam", me); setWho();
       groep = { code, aan }; store.set("wpbGroep", groep);
       const mIn = ov.querySelector("#gMont"), mc = mIn ? mIn.value.trim() : monteur.code;
       if (mc !== monteur.code) { monteur.code = mc; store.set("wpbMonteur", monteur); }
@@ -2175,7 +2212,7 @@ function neemUitnodiging() {
   store.del("wpbGroepUitnodiging");
   if (!code) return false;
   groep = { code: String(code).trim(), aan: true }; store.set("wpbGroep", groep);
-  sync.laatst = 0; if (toegang === "code") zetToegang(""); statusTekst(); if (groepAan()) syncNu();
+  sync.laatst = 0; if (toegang === "code") zetToegang(""); statusTekst(); render(); if (groepAan()) syncNu();
   toast("Je doet mee met de groep");
   return true;
 }
