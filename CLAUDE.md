@@ -16,22 +16,21 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   interval {uren, maanden}, fotos [id]}; onderhoud
   {id o_... (uit Excel: ox...), machineId, t, uren, wat, door, fotos [id], soort (leeg = beurt, "controle", "reparatie"; reparatie telt niet
   als laatste beurt)}; keuring {id k_..., machineId, soort, tot (geldig tot), maanden, vooraf
-  (dagen waarschuwen, standaard 30), notitie, hist [{t, tot, door, opm, bestanden [{id d_..., naam}]}]}; de nieuwste hist bepaalt tot. De startmachines hebben vaste id's v1..v17 (een nieuwe telefoon begint leeg; zonder groep staat er niks in, alleen een melding om de groepscode in te vullen; machinelijst en Excel pas na de eerste geslaagde sync; de allereerste sync stuurt eigen wijzigingen met g = 2; een nieuwe telefoon bij een bestaande groep (wpbLijst/wpbExcel = 0 en
-  er staan al n…/ox…-records) voegt alleen toe wat ontbreekt en doet geen eenmalige aanpassingen, Excel-gegevens of -urenstanden). De machinelijst van de werkplaats (MACHINELIJST in index.html, 246 stuks; LIJST_VERVALLEN = weggehaalde nummers; LIJST_TERUG = per ongeluk weggehaald, terugzetten als dat vóór het tijdstip was; LIJST_AANVUL = lege velden aanvullen; LIJST_VERBETER = [veld, oud, nieuw] als er nog precies oud staat; LIJST_ARCHIEF = naar het archief, ook terugzetten als weggehaald vóór ARCHIEF_TERUG_TOT; daarna weggehaald = zo laten).
-  Onderhoudsschema's uit Excel: excel-import.json, één keer per apparaat ingelezen (excelInlezen, wpbExcel = EXCEL_VERSIE),
-  na de machinelijst; ingeruilde machines zonder nummer krijgen id x_.... Machines met archief staan alleen in het tabje Ingeruild (niet in Alles, zoeken, melden, aan de beurt, PDF, ochtendmelding
-  wordt één keer per apparaat ingelezen (lijstInlezen, sleutel wpbLijst = LIJST_VERSIE): bestaande machines krijgen via
-  kenteken/LIJST_KOPPEL/naam alleen nr, model, bouwjaar en lege kentekens; nieuwe krijgen id n<nr> met g = 1. Met groep pas
-  na een geslaagde sync. Categorieën: CATS; UREN_CATS krijgen standaard een urenteller. Standaard interval STANDAARD_IV (500 uur / 12 maanden) voor nieuwe machines met urenteller; lijst 12 vulde het eenmalig aan waar het leeg was; lijst 13 gaf auto's zonder teller een kilometerteller. meta[id] = {s: soort, g:
+  (dagen waarschuwen, standaard 30), notitie, hist [{t, tot, door, opm, bestanden [{id d_..., naam}]}]}; de nieuwste hist bepaalt tot. Een nieuwe telefoon begint leeg; zonder groep staat er niks in, alleen een melding om de groepscode in te vullen; de
+  allereerste sync stuurt eigen wijzigingen met g = 2. Machines met archief staan alleen in het tabje Ingeruild (niet in
+  Alles, zoeken, melden, aan de beurt, PDF, ochtendmelding). Werkplaatsgegevens (machinelijst met kentekens, chassisnummers,
+  Excel-onderhoudsschema's, namen van collega's) horen NOOIT in de repo: die is openbaar, net als de site zelf. Ze staan
+  alleen in de groep. De machinelijst (lijst 1-13, id's n<nr>) en de Excel (EXCEL 1-3, id's ox.../x_...) zijn vroeger één
+  keer per apparaat ingelezen; in versie 92 zijn ze uit de app gehaald en is de geschiedenis van de repo geschoond.
+  lijstInlezen/excelInlezen zetten alleen nog wpbLijst/wpbExcel. Categorieën: CATS; UREN_CATS krijgen standaard een
+  urenteller. Standaard interval STANDAARD_IV (500 uur / 12 maanden) voor nieuwe machines met urenteller. meta[id] = {s: soort, g:
   tijdstip laatste wijziging, weg: 1}. Elke wijziging gaat via wijzig(soort, obj) of verwijder(soort, id).
 - Groep: groep/apps-script.gs in een eigen Google Sheet (zie groep/HANDLEIDING.md), web-app-URL in GROEP_URL_VAST in
   index.html (zolang die leeg is staat er een veld Web-app-URL in Instellingen). Per record wint de nieuwste g; bij een
   gelijke g wint de groep (als de inhoud verschilt; bv. Excel-regels met g = 1 die op een telefoon aan een andere machine hingen);
   weggehaald = rij met weg "verwijderd". Nieuwste g wint, ook bij terugzetten: met de hand "verwijderd"
-  weghalen in de sheet (onEdit zet gewijzigd = nu en terug = nu in de data) zet hem terug. Herstel van 30-11: terugzetten()
-  in het script (machines die versie 54-56 weer weghaalde + Kobelco-Excel + VERVANG v5/v7). Herstel van 1-12: herstel0701() (dubbele 0701: n0701
-  terug met de gegevens van m_mwxttcetsv8h7, die weg, beurten van allebei naar n0701). Een regel "weghalen is
-  blijvend" in de app (versie 54-56) haalde teruggezette machines weer weg; niet terugzetten zonder goed na te denken. Foto's als bestand <id>.jpg in de Drive-map "Werkplaatsbord foto's" (id in scripteigenschap FOTOMAP_ID); versturen
+  weghalen in de sheet (onEdit zet gewijzigd = nu en terug = nu in de data) zet hem terug. De herstelfuncties van 30-11 en 1-12 (terugzetten, overschrevenTerugzetten, herstel0701) zijn eenmalig gebruikt en in
+  versie 92 uit het script gehaald. Foto's als bestand <id>.jpg in de Drive-map "Werkplaatsbord foto's" (id in scripteigenschap FOTOMAP_ID); versturen
   als {foto: {id, data, omschrijving}}, ophalen met ?foto=<id> (data-URL terug).
   Ordenen (ordenen_, elke nacht na de backup, scripteigenschap GEORDEND = dagNr; met de hand fotosOrdenenNu; stopt na
   ORDEN_MAX_MS en gaat de volgende run verder): bestanden in de hoofdmap waar een niet-weggehaalde regel bij hoort

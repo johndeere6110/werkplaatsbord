@@ -330,7 +330,7 @@ body.geentoegang .bottombar{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 91; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 92; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -368,25 +368,11 @@ const archiefTxt = m => /^\d{4}-\d\d-\d\d$/.test(m.archief) ? "sinds " + csvDatu
 // Volgorde binnen een categorie: op machinenummer, daarna op naam
 const opNr = (a, b) => (a.nr || "~").localeCompare(b.nr || "~", "nl", { numeric: true }) || a.naam.localeCompare(b.naam, "nl", { numeric: true });
 
-function startMachines() {
-  const M = (id, naam, type, cat) => ({ id, naam, type, cat, urenteller: UREN_CATS.includes(cat), uren: null, interval: {} });
-  return [
-    M("v1", "Volvo L60E", "Shovel", "Shovels"), M("v2", "Volvo L60F", "Shovel", "Shovels"),
-    M("v3", "Volvo mobiele kraan (oud)", "Mobiele kraan", "Kranen"), M("v4", "Volvo mobiele kraan (***)", "Mobiele kraan", "Kranen"),
-    M("v5", "Doosan mobiele kraan", "Mobiele kraan", "Kranen"), M("v6", "Doosan rupskraan", "Rupskraan", "Kranen"),
-    M("v7", "Kobelco rupskraan (groot)", "Rupskraan", "Kranen"),
-    M("v8", "Valtra A93", "Trekker", "Trekkers"), M("v9", "Valtra N154", "Trekker", "Trekkers"), M("v10", "Valtra N175", "Trekker", "Trekkers"),
-    M("v11", "Valtra T214", "Trekker", "Trekkers"), M("v12", "Valtra T234", "Trekker", "Trekkers"), M("v13", "New Holland T7070", "Trekker", "Trekkers"),
-    M("v14", "John Deere 6140", "Trekker", "Trekkers"), M("v15", "John Deere 3045", "Trekker", "Trekkers"),
-    M("v16", "John Deere 3046R (***)", "Trekker", "Trekkers"), M("v17", "John Deere 3046R (***)", "Trekker", "Trekkers")
-  ];
-}
-
 // db = de gegevens; meta[id] = {s: soort, g: tijdstip laatste wijziging, weg: 1 als weggehaald}; dirty = nog naar de groep sturen
 let opgeslagen = store.get("wpbData", null);
 if (!opgeslagen) {
   // Nieuwe telefoon: leeg beginnen. Alles komt uit de groep (pas na de groepscode of de uitnodigingslink); zo kan een
-  // telefoon nooit eigen startgegevens over die van de werkplaats heen zetten. (startMachines alleen voor een lege groep.)
+  // telefoon nooit eigen startgegevens over die van de werkplaats heen zetten.
   const machines = [], meta = {};
   opgeslagen = { machines, meldingen: [], onderhoud: [], meta, dirty: [] };
 }
@@ -429,7 +415,7 @@ function bewaar() {
 }
 bewaar();
 function wijzig(soort, obj) {
-  // was hij weggehaald? dan is dit een bewuste terugzet (bv. LIJST_TERUG / archief): met terug-stempel, anders blijft hij weg
+  // was hij weggehaald? dan is dit een bewuste terugzet (bv. uit het archief): met terug-stempel, anders blijft hij weg
   if (meta[obj.id] && meta[obj.id].weg) obj = Object.assign({}, obj, { terug: Date.now() });
   const arr = db[LIJST[soort]], i = arr.findIndex(o => o.id === obj.id);
   if (i < 0) arr.push(obj); else arr[i] = obj;
@@ -492,169 +478,14 @@ const pushWeek = () => /^([1-7]|dag|nee)$/.test(push.week || "") ? push.week : "
 const schattenAan = () => store.get("wpbSchatting", push.schatting !== false) !== false;
 const pushDagen = () => /^[1-7]{1,7}$/.test(push.dagen || "") ? push.dagen : "1234567";
 
-const MACHINELIJST = [ // [nr, naam, kenteken, soort, merk/type, bouwjaar, categorie (index in CATS), urenteller]
-];
-// Machines die er al in stonden (eigen naam van de jongens, of de oude startnaam) -> machinenummer
-const LIJST_KOPPEL = {
-  "0700": ["Valtra A93"], "0705": ["Valtra N154"], "0704": ["Valtra N174", "Valtra N175"], "0713": ["Valtra T234"],
-  "0708": ["Valtra T214 Herder ***"], "0709": ["Valtra T214 ***"], "0701": ["New Holland T7.245 AC"],
-  "0716": ["New Holland T7030", "New Holland T7070"], "0712": ["John Deere 3045"], "0711": ["John Deere 3046R (***)"],
-  "0717": ["John Deere 3046R (***)"], "1202": ["John Deere 6140R", "John Deere 6140"], "0999": ["Volvo mobiele kraan (***)"],
-  "1417": ["Volvo mobiele kraan (oud)"], "1104": ["Doosan mobiele (***)", "Doosan mobiele kraan"], "1105": ["Doosan rups (***)", "Doosan rupskraan"],
-  "1106": ["Kobelco SK210-11 (***)", "Kobelco rupskraan (groot)"], "1000": ["Volvo L60E"], "1001": ["Volvo L60F"]
-};
-const LIJST_VERSIE = 13; // 13: auto's krijgen een kilometerteller; 12: standaard interval 500 uur / 12 maanden voor machines met urenteller; 11: 0714 (T174A) naar het archief; 10: bouwjaar 1322 2027 -> 2026; 3: Amazone-strooiers 1321 en 1322 erbij; 4: 0715 terug; 5: gegevens 0715 aangevuld; 6: ingeruild weg, quad erbij; 7: 0715 info T214; 8: ingeruild naar het archief; 9: machines uit de Excel-schema's erbij, 0107 weg
-// Aanvullen per machinenummer: alleen velden die nog leeg zijn (wat iemand zelf invulde blijft staan)
-const LIJST_AANVUL = { "0715": { chassis: "***", info: "Gechipt naar T214" } };
-// Verbeteren: [veld, oude waarde, nieuwe waarde]; alleen als er nog precies de oude waarde staat
-const LIJST_VERBETER = { "0715": [["info", "Gechipt naar T234", "Gechipt naar T214"]], "1322": [["bouwjaar", "2027", "2026"]] };
-// Per ongeluk weggehaald: terugzetten, maar alleen als het weghalen vóór dit tijdstip was (later weghalen blijft weg)
-const LIJST_TERUG = { "0715": Date.parse("2026-11-27T15:00:00Z") };
-// Uit de lijst gehaald (1424 = dubbel met 1419; 0703, 0706, 0710 = ingeruild). Al ingelezen? Dan weg, als er nog niks bij staat.
-const LIJST_VERVALLEN = ["1424"];
-// Ingeruild: naar het tabje Ingeruild (bestaat hij niet meer, of is hij weggehaald, dan komt hij daar terug)
-// Terugzetten in het archief alleen als hij vóór dit tijdstip was weggehaald (toen het archief er nog niet was);
-// wie hem daarna bewust weghaalt, krijgt hem niet bij elke update terug.
-const ARCHIEF_TERUG_TOT = Date.parse("2026-11-28T12:00:00+01:00");
-const LIJST_ARCHIEF = { "0703": "ingeruild", "0706": "ingeruild", "0710": "ingeruild", "0107": "weg", "0714": "weg" };
-// Eén keer per apparaat (wpbLijst): de machinelijst van de werkplaats erin zetten. Met de groep pas na een geslaagde
-// sync, zodat het apparaat ziet wat er al is. Bestaande machines houden hun naam en alles wat erbij staat; ze krijgen
-// alleen nummer, merk/type, bouwjaar en (als dat leeg is) kenteken. Nieuwe machines krijgen id n<nr> met g = 1: wat al in
-// de groep staat (of daar is weggehaald) wint altijd, en twee apparaten tegelijk maken geen dubbele.
-const STANDAARD_IV = { uren: 500, maanden: 12 }; // nieuwe machines met urenteller en de eenmalige aanvulling (lijst 12)
-function lijstInlezen() {
-  if (store.get("wpbLijst", 0) >= LIJST_VERSIE) return false;
-  // Nieuwe telefoon bij een groep die al bestaat: de andere telefoons hebben alle eenmalige aanpassingen al gedaan.
-  // Dan alleen toevoegen wat ontbreekt en niks aanpassen wat er staat (anders draait hij bewuste wijzigingen terug,
-  // bv. een weggehaald interval of een leeggemaakte info).
-  const alleenToevoegen = groepAan() && store.get("wpbLijst", 0) === 0 && Object.keys(meta).some(id => /^n\d/.test(id));
-  const kent = k => String(k || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const metNr = new Set(db.machines.map(m => m.nr).filter(Boolean));
-  let veranderd = false;
-  for (const m of db.machines.slice()) {
-    if (m.nr) continue;
-    const naam = m.naam.trim().toLowerCase();
-    const r = MACHINELIJST.find(r => !metNr.has(r[0]) && r[2] && kent(r[2]) === kent(m.kenteken))
-      || MACHINELIJST.find(r => !metNr.has(r[0]) && (LIJST_KOPPEL[r[0]] || []).some(n => n.toLowerCase() === naam))
-      || MACHINELIJST.find(r => !metNr.has(r[0]) && r[1].toLowerCase() === naam);
-    if (!r) continue;
-    metNr.add(r[0]);
-    if (alleenToevoegen) continue; // wel onthouden dat dit nummer bestaat, niks aan veranderen
-    const n = Object.assign({}, m, { nr: r[0], model: m.model || r[4], bouwjaar: m.bouwjaar || r[5], kenteken: m.kenteken || r[2] });
-    if (groepAan()) wijzig("machine", n); // net bijgewerkt met de groep: deze wijziging mag winnen
-    else { db.machines[db.machines.findIndex(x => x.id === m.id)] = n; if (!meta[m.id]) meta[m.id] = { s: "machine", g: 1 }; }
-    veranderd = true;
-  }
-  for (const r of MACHINELIJST) {
-    const id = "n" + r[0];
-    if (metNr.has(r[0]) || meta[id] || db.machines.some(m => m.id === id) || LIJST_ARCHIEF[r[0]]) continue; // bestaat al, is weggehaald, of hoort in het archief
-    const auto = CATS[r[6]] === "Auto's", ut = !!r[7] || auto; // auto's: kilometerteller; urenteller: standaard interval
-    db.machines.push({ id, nr: r[0], naam: r[1], kenteken: r[2], type: r[3], model: r[4], bouwjaar: r[5], cat: CATS[r[6]], urenteller: ut, km: auto, uren: null, interval: ut && !auto ? Object.assign({}, STANDAARD_IV) : {} });
-    meta[id] = { s: "machine", g: 1 };
-    if (groepAan()) dirty.add(id);
-    veranderd = true;
-  }
-  if (alleenToevoegen) { store.set("wpbLijst", LIJST_VERSIE); if (veranderd) { bewaar(); planSync(); } return veranderd; }
-  for (const [nr, voor] of Object.entries(LIJST_TERUG)) {
-    const id = "n" + nr, r = MACHINELIJST.find(x => x[0] === nr), mt = meta[id];
-    if (!r || db.machines.some(m => m.nr === nr) || !mt || !mt.weg || mt.g > voor) continue;
-    wijzig("machine", { id, nr: r[0], naam: r[1], kenteken: r[2], type: r[3], model: r[4], bouwjaar: r[5], cat: CATS[r[6]], urenteller: !!r[7], uren: null, interval: {} });
-    veranderd = true;
-  }
-  for (const [nr, velden] of Object.entries(LIJST_AANVUL)) {
-    const m = db.machines.find(x => x.nr === nr); if (!m) continue;
-    const bij = {}; for (const [k, v] of Object.entries(velden)) if (!m[k]) bij[k] = v;
-    if (Object.keys(bij).length) { wijzig("machine", Object.assign({}, m, bij)); veranderd = true; }
-  }
-  for (const [nr, lijstje] of Object.entries(LIJST_VERBETER)) {
-    const m = db.machines.find(x => x.nr === nr); if (!m) continue;
-    const bij = {}; for (const [k, oud, nieuw] of lijstje) if (m[k] === oud) bij[k] = nieuw;
-    if (Object.keys(bij).length) { wijzig("machine", Object.assign({}, m, bij)); veranderd = true; }
-  }
-  for (const [nr, waarom] of Object.entries(LIJST_ARCHIEF)) {
-    const m = db.machines.find(x => x.nr === nr), r = MACHINELIJST.find(x => x[0] === nr);
-    if (m) { if (!m.archief) { wijzig("machine", Object.assign({}, m, { archief: waarom })); veranderd = true; } continue; }
-    const mt = meta["n" + nr];
-    if (!r || (mt && mt.weg && mt.g > ARCHIEF_TERUG_TOT)) continue; // na de invoering bewust weggehaald: zo laten
-    wijzig("machine", { id: "n" + nr, nr, naam: r[1], kenteken: r[2], type: r[3], model: r[4], bouwjaar: r[5], cat: CATS[r[6]], urenteller: !!r[7], uren: null, interval: {}, archief: waarom });
-    veranderd = true;
-  }
-  for (const nr of LIJST_VERVALLEN) {
-    const id = "n" + nr, m = mach(id);
-    if (!m || m.nr !== nr || [db.meldingen, db.onderhoud, db.keuringen].some(l => l.some(x => x.machineId === id))) continue;
-    verwijder("machine", id); veranderd = true;
-  }
-  // 12: elke machine in gebruik met een urenteller krijgt 500 uur / 12 maanden waar dat nog leeg is (daarna gewoon aan te passen)
-  if (store.get("wpbLijst", 0) < 12) for (const m of db.machines.slice()) {
-    if (!m.urenteller || m.archief) continue;
-    const iv = m.interval || {}, bij = {};
-    if (!iv.uren) bij.uren = STANDAARD_IV.uren;
-    if (!iv.maanden) bij.maanden = STANDAARD_IV.maanden;
-    if (Object.keys(bij).length) { wijzig("machine", Object.assign({}, m, { interval: Object.assign({}, iv, bij) })); veranderd = true; }
-  }
-  // 13: auto's (zonder teller) krijgen een kilometerteller; maanden-interval blijft zoals het was
-  if (store.get("wpbLijst", 0) < 13) for (const m of db.machines.slice()) {
-    if (catOf(m) !== "Auto's" || m.urenteller || m.km) continue;
-    wijzig("machine", Object.assign({}, m, { urenteller: true, km: true })); veranderd = true;
-  }
-  store.set("wpbLijst", LIJST_VERSIE);
-  if (veranderd) { bewaar(); planSync(); }
-  return veranderd;
-}
-
-// Eén keer per apparaat (wpbExcel): de onderhoudsschema's uit Excel (excel-import.json) inlezen. Zelfde opzet als de
-// machinelijst: vaste id's (ox...) met g = 1, dus nooit dubbel en wat al in de groep staat wint. Een beurt die al binnen
-// 14 dagen in de app staat wordt overgeslagen. Chassisnummer en info alleen aanvullen.
-const EXCEL_VERSIE = 3; // 3: laatste beurt A93 (0700, 17-11-2025); 2: schema Valtra T174A (0714) erbij
-let excelBezig = false;
-function zetLokaal(soort, obj) { // met groep: gewoon wijzigen; zonder groep: niet "nieuwer" maken dan wat later uit de groep komt
-  if (groepAan()) return wijzig(soort, obj);
-  const arr = db[LIJST[soort]], i = arr.findIndex(o => o.id === obj.id);
-  if (i < 0) arr.push(obj); else arr[i] = obj;
-  if (!meta[obj.id]) meta[obj.id] = { s: soort, g: 1 };
-}
-async function excelInlezen() {
-  if (excelBezig || store.get("wpbExcel", 0) >= EXCEL_VERSIE) return false;
-  excelBezig = true;
-  // Nieuwe telefoon bij een groep waar de Excel al in staat: alleen ontbrekende regels, geen machinegegevens of urenstanden aanpassen
-  const alleenToevoegen = groepAan() && store.get("wpbExcel", 0) === 0 && Object.keys(meta).some(id => id.startsWith("ox"));
-  try {
-    const res = await fetch("excel-import.json", { cache: "no-store" });
-    if (!res.ok) return false;
-    const d = await res.json(); if (!d || !Array.isArray(d.records)) return false;
-    for (const [xid, a] of Object.entries(d.archief || {})) {
-      if (meta[xid] || db.machines.some(m => m.id === xid)) continue;
-      db.machines.push({ id: xid, nr: "", naam: a.naam, type: a.type, model: a.model, cat: CATS[a.cat] || "Overig", urenteller: false, uren: null, interval: {}, archief: a.archief });
-      meta[xid] = { s: "machine", g: 1 }; if (groepAan()) dirty.add(xid);
-    }
-    const mVan = k => k.startsWith("x_") ? mach(k) : db.machines.find(m => m.nr === k);
-    let n = 0; const laatste = {};
-    for (const r of d.records) {
-      const m = mVan(r.nr), t = Date.parse(r.datum + "T12:00:00");
-      if (!m || isNaN(t) || meta[r.id] || db.onderhoud.some(o => o.id === r.id)) continue;
-      if (r.soort === "beurt" && db.onderhoud.some(o => o.machineId === m.id && !o.soort && !String(o.id).startsWith("ox") && Math.abs(o.t - t) < 14 * DAY)) continue;
-      const o = { id: r.id, machineId: m.id, t, uren: r.uren ?? null, wat: r.wat + (r.km ? ` (km-stand ${nf(r.km)})` : ""), door: "Excel" };
-      if (r.soort === "jaarcontrole") o.soort = "controle"; else if (r.soort === "reparatie") o.soort = "reparatie";
-      db.onderhoud.push(o); meta[r.id] = { s: "onderhoud", g: 1 }; if (groepAan()) dirty.add(r.id); n++;
-      if (r.uren && r.soort !== "jaarcontrole" && (!laatste[m.id] || t > laatste[m.id].t)) laatste[m.id] = { t, uren: r.uren };
-    }
-    if (!alleenToevoegen) for (const [k, g] of Object.entries(d.gegevens || {})) {
-      const m = mVan(k); if (!m) continue;
-      const bij = {};
-      if (g.chassis && !m.chassis) bij.chassis = g.chassis;
-      if (g.info && !(m.info || "").includes(g.info)) bij.info = m.info ? m.info + "\n" + g.info : g.info;
-      if (Object.keys(bij).length) zetLokaal("machine", Object.assign({}, m, bij));
-    }
-    // urenstand = die van de nieuwste regel met uren uit Excel, als die hoger is (niet bij 1104: daar is Excel teller + 370)
-    if (!alleenToevoegen) for (const [mid, l] of Object.entries(laatste)) {
-      const m = mach(mid);
-      if (m && m.urenteller && m.nr !== "1104" && (m.uren == null || l.uren > m.uren)) zetLokaal("machine", Object.assign({}, m, { uren: l.uren, urenT: l.t }));
-    }
-    store.set("wpbExcel", EXCEL_VERSIE); bewaar(); planSync(); render();
-    if (n) toast(n + " regels uit de Excel-schema's ingelezen");
-    return true;
-  } catch (e) { return false; } finally { excelBezig = false; }
-}
+// De machinelijst en de Excel-onderhoudsschema's van de werkplaats zijn één keer per apparaat ingelezen (lijst 1-13,
+// Excel 1-3) en staan sindsdien in de groep. Ze zijn uit de app gehaald (versie 92): de app is openbaar, en kentekens,
+// chassisnummers en onderhoudsgeschiedenis horen alleen in de groep (achter groepscode en whitelist). Een nieuwe telefoon
+// krijgt alles uit de groep. lijstInlezen/excelInlezen zetten alleen nog wpbLijst/wpbExcel, zodat er niks meer gebeurt.
+const LIJST_VERSIE = 13, EXCEL_VERSIE = 3;
+const STANDAARD_IV = { uren: 500, maanden: 12 }; // nieuwe machines met urenteller
+function lijstInlezen() { if (store.get("wpbLijst", 0) < LIJST_VERSIE) store.set("wpbLijst", LIJST_VERSIE); return false; }
+function excelInlezen() { if (store.get("wpbExcel", 0) < EXCEL_VERSIE) store.set("wpbExcel", EXCEL_VERSIE); return false; }
 
 /* ---------- hulpjes ---------- */
 const $ = s => document.querySelector(s);
@@ -1100,7 +931,7 @@ async function pushConfig(nieuw) {
     await c.put("config", new Response(JSON.stringify(cfg), { headers: { "Content-Type": "application/json" } }));
   } catch (e) {}
 }
-// Wat voor apparaat dit is, voor het blad telefoons en het meldingenlog ("*** (pc)" of "*** (telefoon)")
+// Wat voor apparaat dit is, voor het blad telefoons en het meldingenlog ("Henk (pc)" of "Henk (telefoon)")
 const apparaatSoort = () => {
   const ua = navigator.userAgent || "";
   if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return "tablet";
@@ -1787,7 +1618,7 @@ function machineForm(mid) {
       <div class="field"><label for="mbj">Bouwjaar <span>(optioneel)</span></label><input id="mbj" type="text" value="${esc(m ? m.bouwjaar || "" : "")}" placeholder="Bijv. 2019" autocomplete="off"></div>
     </div>
     <div class="field"><label for="mmt">Merk en type <span>(optioneel)</span></label><input id="mmt" type="text" value="${esc(m ? m.model || "" : "")}" placeholder="Bijv. Valtra T175" autocomplete="off"></div>
-    <div class="field"><label for="mch">Chassisnummer <span>(optioneel, staat op het typeplaatje)</span></label><input id="mch" type="text" value="${esc(m ? m.chassis || "" : "")}" placeholder="Bijv. ***" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="mch">Chassisnummer <span>(optioneel, staat op het typeplaatje)</span></label><input id="mch" type="text" value="${esc(m ? m.chassis || "" : "")}" placeholder="Bijv. YK5T000A0XX000000" autocapitalize="characters" autocomplete="off" spellcheck="false"></div>
     <div class="field"><label for="minf">Info <span>(optioneel)</span></label><textarea id="minf" placeholder="Bijv. gechipt naar T234, bijzonderheden, bandenmaat">${esc(m ? m.info || "" : "")}</textarea></div>
     ${fotoVeld("mf", "Foto's <span>(bv. typeplaatje, de machine zelf)</span>")}
     <div class="field"><span class="lbl">Categorie</span><div class="cats wrap" id="mcat">${CATS.map(c => `<button type="button" data-c="${c}" aria-pressed="${cat === c}">${c}</button>`).join("")}</div></div>

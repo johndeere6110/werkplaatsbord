@@ -107,17 +107,8 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   week, dan rekent het script met een schatting van nu (gemiddeld gebruik uit de beurten, reparaties en storingen met
   uren). Per telefoon uit te zetten in de app; dat staat in de kolom **schatting** van het blad telefoons (ja/nee).
   Alleen het script opnieuw plakken en een nieuwe versie implementeren; meldingenInstellen hoeft niet opnieuw.
-- **Herstel 30-11:** functie **terugzetten** (of de oude naam keuringenTerugzetten) één keer uitvoeren. Zet terug:
-  de machines die app-versie 54-56 opnieuw weghaalde (0701 New Holland T7.245, 0708 T214 Herder, 0709 T214 ***,
-  0217 Krone Big M, 0401 Mengmesttank Kaweco), de Excel-geschiedenis van de Kobelco 1106, en keuringen, storingen en
-  beurten die mee weg gingen met de dubbele Doosan/Kobelco (naar 1104/1106, zie VERVANG). Bewust weggehaalde dingen
-  (machine bestaat nog) blijven weg. Het logboek zegt wat er is teruggezet.
-- **Herstel 30-11 (2):** functie **overschrevenTerugzetten** één keer uitvoeren. Zet de urenstanden, namen en
-  instellingen terug die een nieuwe telefoon om 10:40 overschreef (vergeleken met de versie van 29-11), alleen waar nog
-  precies de overschreven waarde staat. Haalt 0217, 0401 (op 27-11 bewust weggehaald) en de dubbele 0703 weer weg.
-- **Herstel 1-12:** functie **herstel0701** één keer uitvoeren. De NH T7.245 (0701) stond er dubbel in en de verkeerde
-  bleef over (zonder beurten). Zet n0701 terug met naam, urenstand en interval zoals ze nu zijn ("New Holland T7.245 AC"),
-  haalt de dubbele m_mwxttcetsv8h7 weg en hangt alle beurten (7 uit de Excel) weer aan 0701. Nog een keer uitvoeren doet niks.
+- **Herstelfuncties** (terugzetten, overschrevenTerugzetten, herstel0701) zijn eenmalig gebruikt en uit het script
+  gehaald (versie 92).
 - **Monteurs en gewone leden:** voeg bij de scripteigenschappen `MONTEURSCODE` toe (zelf een code bedenken, anders dan de
   groepscode). Wie die code invult in de app (Instellingen → Monteurscode) is monteur en kan alles. De rest is gewoon lid:
   storingen melden en bekijken, iets aanvullen bij een storing, een eigen storing afvinken (en het eerste uur nog

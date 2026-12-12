@@ -15,12 +15,13 @@ je de geschiedenis, de urenstand en wanneer het onderhoud weer aan de beurt is. 
   verplaatsen naar het andere tabblad of **Verwijderen** (twee keer tikken).
 
 ## Machines
-- De machinelijst van de werkplaats (246 machines, met machinenummer, kenteken, merk/type en bouwjaar) staat erin.
+- De machines (met machinenummer, kenteken, merk/type en bouwjaar) komen uit de groep. Een nieuwe telefoon krijgt ze
+  binnen zodra hij is aangesloten en toegelaten; in de app zelf staan geen werkplaatsgegevens.
   Machines die er al in stonden hielden hun naam, storingen en beurten.
 - Tabjes per categorie: Trekkers, Kranen, Shovels, Auto's, Wagens, Werktuigen, Aanbouwdelen, Winterdienst, Klein
   materieel, Overig. Binnen een categorie op machinenummer.
 - **Onderhoudsgeschiedenis uit Excel**: de oude onderhoudsschema's (beurten, reparaties, jaarcontroles, chassisnummers)
-  staan erin, met "Excel" als door. Een **reparatie** telt niet als beurt; bij Onderhoud gedaan kies je Beurt, Controle of
+  zijn één keer ingelezen en staan in de groep, met "Excel" als door. Een **reparatie** telt niet als beurt; bij Onderhoud gedaan kies je Beurt, Controle of
   Reparatie.
 - **Ingeruild / niet meer in gebruik**: vinkje bij Bewerken. De machine verdwijnt uit de lijsten, het zoeken, storing
   melden en de meldingen, maar blijft met zijn geschiedenis in het tabje **Ingeruild** (achteraan). Vinkje uit = terug.
