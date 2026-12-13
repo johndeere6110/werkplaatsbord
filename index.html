@@ -200,7 +200,7 @@ select.kies{width:100%;border:1px solid var(--line);background:var(--surface);bo
 .apprij{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .apprij .hint{margin:2px 0 0}.apprij .actions{margin:0;flex:none}
 .melding-box{margin:0 0 12px;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px}
-body.geentoegang .bottombar{display:none}
+body.geentoegang .bottombar,body.geentoegang #tabs{display:none}
 .check input{width:22px;height:22px}
 .mpick{display:flex;flex-wrap:wrap;gap:6px;max-height:200px;overflow:auto;padding:2px}
 .mpick button{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:7px 11px;font-weight:500;font-size:.94rem;text-align:left;min-height:42px}
@@ -330,7 +330,7 @@ body.geentoegang .bottombar{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 94; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 95; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -687,7 +687,7 @@ function urenUit(root, id) {
 const urenVan = m => { const d = urenDatum(m); return d ? "stand van " + fmtDate(d) : "datum onbekend"; };
 
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toast._t); toast._t = setTimeout(() => t.hidden = true, 2400); }
-function setWho() { $("#whoName").textContent = me || "Naam instellen"; }
+function setWho() { $("#whoName").textContent = me && !naamFout(me) ? me : "Naam instellen"; }
 
 /* ---------- foto's ---------- */
 const fotoMem = new Map(), fotoBezig = new Map(), fotoMis = new Map();
