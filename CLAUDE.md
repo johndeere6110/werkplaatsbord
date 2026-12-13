@@ -119,3 +119,8 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Icoon: icon.svg is de bron (dakje met gekruiste steeksleutels); icon-192/512.png en apple-touch-icon.png (180) zijn
   daaruit gemaakt.
 - Push direct naar main, zonder pull request (GitHub Pages draait vanaf main).
+
+## Werkwijze
+- Pas alleen aan wat gevraagd is. Zie je iets anders wat beter kan, noem het dan, maar verander het niet ongevraagd.
+- Bij twijfel over wat er bedoeld wordt: eerst vragen.
+- Eerst testen (bv. met Playwright en een nagebootst Apps Script), dan pas pushen.
