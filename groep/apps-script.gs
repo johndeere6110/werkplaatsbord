@@ -173,6 +173,12 @@ function antwoord_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Ophalen alleen wat veranderd is: met ?sinds=<nu uit het vorige antwoord> alleen de regels met bijgewerkt (kolom 6)
+// vanaf dat moment min MARGE_SINDS. De marge is langer dan een run mag duren (6 min), zodat wat een gelijktijdige POST
+// schreef altijd meekomt (die zet bijgewerkt vóórdat hij het wegschrijft). Antwoord dan met deel: true.
+const MARGE_SINDS = 7 * 60000;
+function tijdMs_(x) { if (x instanceof Date) return x.getTime(); const n = Number(x); return n > 0 ? n : (Date.parse(x) || 0); }
+
 // Ophalen: alle regels (ook weggehaalde, zodat de telefoons ze ook weghalen), of één foto (?foto=<id>)
 function doGet(e) {
   const p = (e && e.parameter) || {};
@@ -182,14 +188,16 @@ function doGet(e) {
   if (p.foto) return antwoord_(fotoLees_(String(p.foto)));
   if (p.bestand) return antwoord_(bestandLees_(String(p.bestand)));
   if (p.berichten != null) return antwoord_(berichtenVoor_(String(p.apparaat || ''), Number(p.berichten) || 0));
+  const nu = Date.now(), sinds = Number(p.sinds) || 0, vanaf = sinds > 0 ? sinds - MARGE_SINDS : 0; // nu vóór het lezen
   const v = blad_(BLAD, KOP).getDataRange().getValues(), rijen = [];
   for (let i = 1; i < v.length; i++) {
     const r = v[i];
     if (!r[0]) continue;
+    if (vanaf && tijdMs_(r[5]) < vanaf) continue; // niet veranderd sinds de vorige keer
     const weg = !!String(r[6]).trim();
     rijen.push({ id: String(r[0]), soort: String(r[1]), van: String(r[3]), gewijzigd: Number(r[4]) || 0, weg: weg, data: weg ? '' : String(r[7]) });
   }
-  const uit = { ok: true, rijen: rijen, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: Date.now(), rollen: rollenAan_(), monteur: monteurVan_(p.apparaat, p.monteur, p.naam), apparaatRol: true,
+  const uit = { ok: true, rijen: rijen, deel: !!vanaf, soorten: SOORTEN, vapid: vapid_().pub, bestanden: true, nu: nu, rollen: rollenAan_(), monteur: monteurVan_(p.apparaat, p.monteur, p.naam), apparaatRol: true,
     dagelijks: Number(PropertiesService.getScriptProperties().getProperty('DAGELIJKS_T')) || 0, goedkeuren: goedkeurenAan_() };
   if (uit.monteur) uit.apparaten = apparatenLijst_(); // alleen monteurs zien (en beheren) de apparaten
   if (p.apparaat) uit.aangemeld = !!telefoon_(String(p.apparaat)); // telefoon staat (nog) in blad "telefoons"
@@ -461,8 +469,11 @@ function overzicht_() {
 // Met de hand starten vanuit de editor (eerste keer, of als je het blad kwijt bent)
 function overzichtNu() { overzicht_(); }
 // Jij past iets aan in blad "data" (bv. kolom weg): tijdstip bijwerken zodat de telefoons het overnemen, en overzicht vernieuwen.
+// Elke wijziging zet ook bijgewerkt (kolom 6), anders halen de telefoons hem niet op (ze vragen alleen wat veranderd is).
 function onEdit(e) {
   if (!e || !e.range || e.range.getSheet().getName() !== BLAD || e.range.getRow() < 2) return;
+  const aantal = e.range.getLastRow() - e.range.getRow() + 1, nuD = new Date();
+  e.range.getSheet().getRange(e.range.getRow(), 6, aantal, 1).setValues(Array.from({ length: aantal }, function () { return [nuD]; }));
   if (e.range.getColumn() <= 7 && e.range.getLastColumn() >= 7) {
     const sh = e.range.getSheet();
     for (let n = e.range.getRow(); n <= e.range.getLastRow(); n++) {

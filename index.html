@@ -330,7 +330,7 @@ body.geentoegang .bottombar,body.geentoegang #tabs{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 95; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 96; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -782,7 +782,7 @@ const sync = { bezig: false, laatst: store.get("wpbLaatst", 0), fout: "", timer:
 const OUDE_SOORTEN = ["storing", "machine", "onderhoud"];
 const kanDelen = soort => (sync.soorten || OUDE_SOORTEN).includes(soort);
 const teVersturen = () => [...dirty].filter(id => !meta[id] || kanDelen(meta[id].s));
-async function vraag(body, foto) {
+async function vraag(body, foto, extra) {
   if (naamNodig()) throw new Error("naam");
   const ac = typeof AbortController === "function" ? new AbortController() : null, t = ac ? setTimeout(() => ac.abort(), 30000) : null;
   try {
@@ -790,7 +790,7 @@ async function vraag(body, foto) {
     const res = body
       ? await fetch(groepUrl(), Object.assign(opts, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(Object.assign({ code, apparaat: apparaatId, naam: me, soort: apparaatSoort() }, monteur.code ? { monteur: monteur.code } : {}, body)) }))
       : await fetch(groepUrl() + "?code=" + encodeURIComponent(code) + "&apparaat=" + encodeURIComponent(apparaatId) + "&naam=" + encodeURIComponent(me) + "&soort=" + apparaatSoort()
-          + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : (monteur.code ? "&monteur=" + encodeURIComponent(monteur.code) : "")), opts);
+          + (foto ? (foto.startsWith("d_") ? "&bestand=" : "&foto=") + encodeURIComponent(foto) : (monteur.code ? "&monteur=" + encodeURIComponent(monteur.code) : "") + (extra || "")), opts);
     return await res.json();
   } finally { if (t) clearTimeout(t); }
 }
@@ -807,6 +807,8 @@ function rijVan(id) {
   return { id, soort: m.s, gewijzigd: m.g, van: me, omschrijving: omschr(m.s, o), data: o };
 }
 function planSync(ms) { if (!tabActief) return; if (!groepAan()) { statusTekst(); return; } clearTimeout(sync.timer); sync.timer = setTimeout(syncNu, ms == null ? 2500 : ms); statusTekst(); }
+const VOL_ELKE = 24 * UUR; // eens per dag toch alles ophalen
+const volgendeKeerAlles = () => { const z = store.get("wpbSinds", null); if (z) store.set("wpbSinds", Object.assign(z, { vol: 0 })); };
 async function syncNu() {
   if (!tabActief) return;
   if (!groepAan() || sync.bezig) return;
@@ -844,9 +846,13 @@ async function syncNu() {
     // Het script weigerde iets (geen monteur): dan wint wat in de groep staat, en wat daar niet staat gaat hier weg
     geweigerd.forEach(id => { if (meta[id]) meta[id].g = 0; dirty.delete(id); });
     ids.forEach(id => { if (meta[id] && meta[id].g === gBij[id]) dirty.delete(id); });
-    // 3. ophalen wat de anderen deden
-    const r = await vraag(null);
+    // 3. ophalen wat de anderen deden. Alleen wat veranderd is sinds de vorige keer (wpbSinds.t = nu van het script);
+    //    alles ophalen als vangnet eens per VOL_ELKE, bij "Nu bijwerken", na een andere code en als het script iets weigerde.
+    const zs = store.get("wpbSinds", null);
+    const vol = geweigerd.size > 0 || !zs || !(zs.t > 0) || !(Date.now() - (zs.vol || 0) < VOL_ELKE);
+    const r = await vraag(null, null, vol ? "" : "&sinds=" + encodeURIComponent(zs.t));
     if (!r || !r.ok) throw new Error(r && r.fout || "ophalen");
+    const deel = !vol && r.deel === true; // ouder script geeft altijd alles (zonder deel)
     const kKonNiet = !kanDelen("keuring");
     let veranderd = false;
     sync.soorten = Array.isArray(r.soorten) ? r.soorten.map(String) : OUDE_SOORTEN;
@@ -903,15 +909,16 @@ async function syncNu() {
       }
       veranderd = true;
     }
-    for (const id of geweigerd) if (!opServer.has(id) && meta[id]) { // geweigerd en niet in de groep: hier weghalen
+    if (!deel) for (const id of geweigerd) if (!opServer.has(id) && meta[id]) { // geweigerd en niet in de groep: hier weghalen
       const arr = LIJST[meta[id].s]; if (arr) db[arr] = db[arr].filter(o => o.id !== id);
       meta[id] = { s: meta[id].s, g: 1, weg: 1 }; veranderd = true;
     }
-    // 4. wat hier staat maar nog niet in de groep: alsnog sturen (bv. de eerste keer meedoen)
-    for (const soort of Object.keys(LIJST).filter(kanDelen)) for (const o of db[LIJST[soort]]) {
+    // 4. wat hier staat maar nog niet in de groep: alsnog sturen (bv. de eerste keer meedoen). Alleen als alles is opgehaald.
+    if (!deel) for (const soort of Object.keys(LIJST).filter(kanDelen)) for (const o of db[LIJST[soort]]) {
       if (!opServer.has(o.id) && !dirty.has(o.id)) { meta[o.id] = { s: soort, g: Math.max((meta[o.id] || {}).g || 0, 2) }; dirty.add(o.id); nogEens = true; }
     }
     bewaar();
+    if (r.nu > 0) store.set("wpbSinds", { t: r.nu, vol: deel ? zs.vol : Date.now() });
     sync.laatst = Date.now(); store.set("wpbLaatst", sync.laatst); sync.fout = "";
     if (toegang) { zetToegang(""); veranderd = false; } // weer toegelaten (zetToegang tekent al)
     pushControle();
@@ -2136,13 +2143,13 @@ function instellingen(daarna) {
       const urlI = ov.querySelector("#gUrl"), err = ov.querySelector("#err");
       const nf = naamFout(naam); if (nf) { err.textContent = nf; err.hidden = false; return; }
       if (aan && !code) { err.textContent = "Vul de groepscode in, of zet het vinkje uit."; err.hidden = false; return; }
-      if (urlI) { const u = urlI.value.trim(); if (aan && u && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { err.textContent = "De web-app-URL moet beginnen met https://script.google.com/ en eindigen op /exec."; err.hidden = false; return; } store.set("wpbGroepUrl", u); }
+      if (urlI) { const u = urlI.value.trim(); if (aan && u && !/^https:\/\/script\.google\.com\/.+\/exec$/.test(u)) { err.textContent = "De web-app-URL moet beginnen met https://script.google.com/ en eindigen op /exec."; err.hidden = false; return; } if (u !== store.get("wpbGroepUrl", "")) store.del("wpbSinds"); store.set("wpbGroepUrl", u); }
       const codeAnders = code !== groep.code;
       me = naamNet(naam); store.set("wpbNaam", me); setWho();
       groep = { code, aan }; store.set("wpbGroep", groep);
       const mIn = ov.querySelector("#gMont"), mc = mIn ? mIn.value.trim() : monteur.code;
       if (mc !== monteur.code) { monteur.code = mc; store.set("wpbMonteur", monteur); }
-      if (codeAnders) { sync.laatst = 0; sync.fout = ""; if (toegang === "code") zetToegang(""); if (push.aan) pushConfig(false); }
+      if (codeAnders) { sync.laatst = 0; sync.fout = ""; store.del("wpbSinds"); if (toegang === "code") zetToegang(""); if (push.aan) pushConfig(false); }
       const schI = ov.querySelector("#sSch");
       if (schI && schI.checked !== schattenAan()) {
         store.set("wpbSchatting", schI.checked);
@@ -2152,7 +2159,7 @@ function instellingen(daarna) {
       if (groepAan()) syncNu();
       daarna && daarna();
     };
-    const nu = ov.querySelector("#sNu"); nu && (nu.onclick = () => { syncNu(); toast("Bijwerken…"); });
+    const nu = ov.querySelector("#sNu"); nu && (nu.onclick = () => { volgendeKeerAlles(); syncNu(); toast("Bijwerken…"); });
     const sa = ov.querySelector("#sApp"); sa && (sa.onclick = () => apparatenScherm());
     meldingenKnoppen(ov);
     const vak = ov.querySelector("#sLinkTxt");
@@ -2212,7 +2219,7 @@ function neemUitnodiging() {
   store.del("wpbGroepUitnodiging");
   if (!code) return false;
   groep = { code: String(code).trim(), aan: true }; store.set("wpbGroep", groep);
-  sync.laatst = 0; if (toegang === "code") zetToegang(""); statusTekst(); render(); if (groepAan()) syncNu();
+  store.del("wpbSinds"); sync.laatst = 0; if (toegang === "code") zetToegang(""); statusTekst(); render(); if (groepAan()) syncNu();
   toast("Je doet mee met de groep");
   return true;
 }

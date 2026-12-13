@@ -6,7 +6,7 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 - Taal in de app: Nederlands, komma als decimaalteken, informeel en kort.
 - Opslag: localStorage wordt gedeeld met de Perceelkaart en de Zaaihulp (zelfde github.io-domein). Alleen sleutels die
   met "wpb" beginnen: wpbData ({machines, meldingen, onderhoud, keuringen, meta, dirty}), wpbNaam, wpbGroep ({code, aan}),
-  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat; nieuwe: 16 willekeurige tekens via crypto), wpbToegang (whitelist: "wacht" of "nee" zolang het script dit apparaat weigert, "code" als de groepscode niet (meer) klopt; weg = ok), wpbLijst (machinelijst ingelezen), wpbMonteur ({code, ok, rollen, apparaatRol}: monteurscode (leeg zodra het script het apparaat heeft goedgekeurd) en laatste antwoord van het script), wpbSchatting (onderhoud rekenen met geschatte urenstand, voor app én meldingen; schattenAan(), niet gezet = push.schatting; in Instellingen onder Onderhoud, alleen monteurs), wpbPush
+  wpbGroepUrl, wpbLaatst, wpbFotoWacht (foto- en bestand-id's die nog naar de groep moeten), wpbGroepUitnodiging, wpbTipWeg (installatietip weggetikt), wpbApparaat (vast id a_... per apparaat; nieuwe: 16 willekeurige tekens via crypto), wpbToegang (whitelist: "wacht" of "nee" zolang het script dit apparaat weigert, "code" als de groepscode niet (meer) klopt; weg = ok), wpbLijst (machinelijst ingelezen), wpbSinds ({t: nu uit het vorige GET-antwoord (klok van het script), vol: tijdstip laatste keer alles opgehaald}), wpbMonteur ({code, ok, rollen, apparaatRol}: monteurscode (leeg zodra het script het apparaat heeft goedgekeurd) en laatste antwoord van het script), wpbSchatting (onderhoud rekenen met geschatte urenstand, voor app én meldingen; schattenAan(), niet gezet = push.schatting; in Instellingen onder Onderhoud, alleen monteurs), wpbPush
   ({aan, dringend, keuring, schatting (volgt wpbSchatting, gaat mee naar het script), dagen ("1234567", 1 = ma), uur (tijd ochtendmelding: heel uur als getal, anders "7:15"; tijdLees rondt af op een kwartier, 6:30-19:00), week ("1"-"7", "dag" of "nee"), endpoint, vapid, t}). Verander bestaande
   sleutels niet. Foto's (1600 px, jpeg 0,8, data-URL) staan in IndexedDB: database "werkplaatsbord", store "fotos", sleutel = foto-id (f_...).
   Een storing heeft ook thumb: mini-voorbeeld (200 px) van de eerste foto, voor de lijst; alleen tonen als isBeeld().
@@ -50,6 +50,12 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   Foto's in een venster (.gallery): strook van 240 px met het midden van de foto (object-fit: cover, img met vaste hoogte;
   height:100% liet alleen de bovenkant zien); aantikken = hele foto in #viewer.
   Foto's bij beurt/reparatie en machine: fotoVeld/fotoKiezer (max. MAXFOTO_EXTRA = 8), Drive-omschrijving via fotoOmschr. Geen video (te groot voor Apps Script/Drive).
+  Alleen ophalen wat veranderd is (versie 96): GET met &sinds=<wpbSinds.t> geeft alleen regels met bijgewerkt (kolom 6) vanaf
+  sinds - MARGE_SINDS (7 min, langer dan een run mag duren) en deel: true; nu wordt vóór het lezen bepaald. Elke schrijfactie
+  (doPost, voegSamen_, onEdit: elke hand-wijziging in blad data) zet bijgewerkt. Alles ophalen (zonder sinds) eens per VOL_ELKE
+  (24 uur), bij "Nu bijwerken" (volgendeKeerAlles), na een andere code/URL (wpbSinds weg) en als het script iets weigerde.
+  Bij deel slaat de app stap 4 (alsnog sturen wat niet in de groep staat) en het weghalen van geweigerde regels over.
+  Ouder script geeft geen deel: dan gedraagt de app zich als vroeger.
   POST met Content-Type text/plain (geen preflight). GET geeft ook soorten (SOORTEN uit het script): soorten die het
   script niet kent (ouder script: alleen storing, machine, onderhoud) houdt de app vast tot het script is bijgewerkt.
 - Pushmeldingen (Web Push, VAPID): het script ondertekent zelf (ECDSA P-256 met BigInt, k volgens RFC 6979) en stuurt een
