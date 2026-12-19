@@ -33,13 +33,13 @@ de tests en publiceert GitHub zelf (ook als een test fout is).
 
 ## Wat test wat
 
-- `t-groepscript`: het script zelf. Groepscode, whitelist (wacht/ja/nee, eigen apparaat niet blokkeren), nieuwste g wint,
+- `t-groepscript`: het script zelf. Groepscode, foute codes raden (dicht na 10, toegelaten apparaten niet), whitelist (wacht/ja/nee, eigen apparaat niet blokkeren), nieuwste g wint,
   ' voor formuletekst, aanvullingen en foto's samenvoegen bij gelijktijdig schrijven, weghalen, ophalen met `sinds` (deel),
   onEdit (terugzetten), rollen (lid: storing melden, uren doorgeven, eigen storing afvinken; geen onderhoud of machinenaam),
   foto's en rapporten in Drive, push bij dringend (niet naar jezelf, niet in de stille uren, VAPID-handtekening klopt),
   dagelijks() (keuring verloopt morgen, backup).
 - `e2e-groep`: de app met de groep. Zonder groep niks, eerst je naam (onzin geweigerd), monteur per apparaat, storing
   melden via het scherm, monteur ziet hem, onderhoud van een lid gaat terug, nieuw apparaat wacht en wordt toegelaten via
-  het apparatenscherm, groepscode veranderd.
+  het apparatenscherm, groepscode veranderd, script dicht na te veel foute codes.
 - `e2e-basis`: bestanden van de service worker bestaan, manifest-id, niks van buiten laden, geen alert/confirm/prompt,
   start op telefoon en pc, uitnodigingslink (installeren.html?groep= en index.html?groep=).

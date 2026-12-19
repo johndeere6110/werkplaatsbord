@@ -37,6 +37,42 @@ function codeOk_(c) {
   const g = PropertiesService.getScriptProperties().getProperty('GROEPSCODE');
   return !!g && String(c || '').trim() === g.trim();
 }
+// Foute codes raden tegenhouden: hooguit POGING_MAX verschillende foute pogingen (apparaat + code) per uur, voor alle
+// apparaten samen (een apparaat-id kun je zelf verzinnen). Hetzelfde apparaat met steeds dezelfde foute code telt één keer
+// (de app en de service worker sturen hem vaker). Is het vol, dan krijgt een apparaat dat nog niet is toegelaten tot het
+// uur om is 'druk', ook met de goede code, zodat doorraden niks oplevert. Toegelaten apparaten merken er niks van.
+// Monteurscode net zo, apart geteld (MONTFOUT): vol = niemand wordt er dat uur monteur bij. Bijhouden in een scripteigenschap
+// (alleen een korte hash, niet de code zelf); met de hand weghalen zet hem meteen weer open.
+const POGING_MAX = 10, POGING_VENSTER = 3600000;
+function kort_(s) { s = String(s); let h = 5381; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); }
+function pogingLees_(k) {
+  let z = null;
+  try { z = JSON.parse(PropertiesService.getScriptProperties().getProperty(k) || 'null'); } catch (x) { z = null; }
+  if (!z || !Array.isArray(z.p) || !(Date.now() - (Number(z.t) || 0) < POGING_VENSTER)) z = { t: 0, p: [] };
+  return z;
+}
+function pogingDicht_(k) { return pogingLees_(k).p.length >= POGING_MAX; }
+function pogingFout_(k, app, code) {
+  const z = pogingLees_(k), h = kort_(String(app || '').trim() + '|' + String(code || '').trim());
+  if (z.p.length >= POGING_MAX || z.p.indexOf(h) >= 0) return;
+  if (!z.p.length) z.t = Date.now();
+  z.p.push(h);
+  PropertiesService.getScriptProperties().setProperty(k, JSON.stringify(z));
+}
+function toegelaten_(app) { // staat in blad apparaten met toegang ja (of goedkeuren uit en niet geblokkeerd)
+  app = String(app || '').trim();
+  if (!appGeldig_(app)) return false;
+  const aan = goedkeurenAan_();
+  return blad_(APPBLAD, APPKOP).getDataRange().getValues().slice(1).some(function (r) { return String(r[0]).trim() === app && toegangVan_(r[3], aan) === 'ja'; });
+}
+// '' = goed, anders de fout voor het antwoord ('code' of 'druk')
+function codeToets_(c, app) {
+  const dicht = pogingDicht_('CODEFOUT');
+  if (dicht && !toegelaten_(app)) return 'druk';
+  if (codeOk_(c)) return '';
+  if (!dicht && String(c || '').trim()) pogingFout_('CODEFOUT', app, c);
+  return 'code';
+}
 // Monteurs: scripteigenschap MONTEURSCODE. Leeg = iedereen monteur (zoals vroeger). Gewone leden mogen alleen storingen
 // melden en aanvullen, hun eigen storing afvinken (en het eerste uur aanpassen/weghalen) en een urenstand doorgeven.
 // Per apparaat: wie één keer de goede code stuurt, komt in blad "monteurs" (apparaat, naam, sinds); daarna hoeft de app
@@ -48,7 +84,8 @@ function monteurVan_(app, code, naam) {
   app = String(app || '').trim();
   const geldig = /^a_[A-Za-z0-9]{4,40}$/.test(app), sh = geldig ? blad_(MONTBLAD, MONTKOP) : null;
   if (geldig && sh.getDataRange().getValues().slice(1).some(function (r) { return String(r[0]).trim() === app; })) return true;
-  if (String(code || '').trim() !== m.trim()) return false;
+  if (!String(code || '').trim() || pogingDicht_('MONTFOUT')) return false;
+  if (String(code || '').trim() !== m.trim()) { pogingFout_('MONTFOUT', app, code); return false; }
   if (geldig) sh.appendRow([app, tekst_(String(naam || '').slice(0, 40)), new Date()]);
   return true;
 }
@@ -182,7 +219,8 @@ function tijdMs_(x) { if (x instanceof Date) return x.getTime(); const n = Numbe
 // Ophalen: alle regels (ook weggehaalde, zodat de telefoons ze ook weghalen), of één foto (?foto=<id>)
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (!codeOk_(p.code)) return antwoord_({ ok: false, fout: 'code' });
+  const fc = codeToets_(p.code, p.apparaat);
+  if (fc) return antwoord_({ ok: false, fout: fc });
   const toe = toegang_(p.apparaat, p.naam, p.soort);
   if (toe !== 'ja') return antwoord_({ ok: false, fout: toe === 'nee' ? 'geblokkeerd' : 'wacht' });
   if (p.foto) return antwoord_(fotoLees_(String(p.foto)));
@@ -208,7 +246,8 @@ function doGet(e) {
 function doPost(e) {
   let b;
   try { b = JSON.parse(e.postData.contents); } catch (x) { return antwoord_({ ok: false, fout: 'json' }); }
-  if (!codeOk_(b && b.code)) return antwoord_({ ok: false, fout: 'code' });
+  const fc = codeToets_(b && b.code, b && b.apparaat);
+  if (fc) return antwoord_({ ok: false, fout: fc });
   const toe = toegang_(b.apparaat, b.naam, b.soort);
   if (toe !== 'ja') return antwoord_({ ok: false, fout: toe === 'nee' ? 'geblokkeerd' : 'wacht' });
   const geweigerd = [];

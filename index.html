@@ -332,7 +332,7 @@ body.geentoegang .bottombar,body.geentoegang #tabs{display:none}
 <script>
 (function(){
 "use strict";
-const VERSIE = 97; // ophogen bij elke wijziging, samen met CACHE in sw.js
+const VERSIE = 98; // ophogen bij elke wijziging, samen met CACHE in sw.js
 const GROEP_URL_VAST = "https://script.google.com/macros/s/AKfycbzg-RhaHY7s1bwVDmll2ArwWXHBqj4uDneLUWUNj9THBGp2lFSTHJUqiqqe22umfq9NYA/exec"; // web-app-URL van het Apps Script van de werkplaatsgroep (eindigt op /exec)
 const SITE = "https://johndeere6110.github.io/werkplaatsbord/";
 const DAY = 86400000, MAXFOTO = 4;
@@ -932,11 +932,13 @@ async function syncNu() {
     if (fm === "wacht" || fm === "geblokkeerd" || fm === "code") zetToegang(fm === "wacht" ? "wacht" : fm === "code" ? "code" : "nee");
     if (fm === "geblokkeerd" || fm === "code") pushHierAf();
     sync.fout = fm === "code" ? "Groepscode klopt niet" : fm === "wacht" ? "Wacht op goedkeuring" : fm === "geblokkeerd" ? "Geen toegang"
+      : fm === "druk" ? "Te vaak een foute code geprobeerd, probeert het over een tijdje opnieuw"
       : (navigator.onLine ? "Bijwerken lukte niet, probeert het zo opnieuw" : "Geen bereik, probeert het later opnieuw");
   } finally {
     sync.bezig = false; statusTekst();
     if (toegang === "code") { /* pas weer proberen als de code verandert (Instellingen of uitnodigingslink) */ }
     else if (toegang) planSync(toegang === "wacht" ? 20000 : 300000); // wachten op goedkeuring: elke 20 s kijken
+    else if (sync.fout && /foute code/.test(sync.fout)) planSync(300000); // script zat dicht (te veel foute codes): elke 5 min
     else if (nogEens || teVersturen().length) planSync(nogEens ? 300 : 30000);
   }
 }

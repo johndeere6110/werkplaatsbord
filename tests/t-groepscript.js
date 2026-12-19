@@ -24,6 +24,39 @@ const storing = (id, extra) => Object.assign({ id, machineId: "m_nep1", tekst: "
   ok(/^[A-Za-z0-9_-]{87}$/.test(r.vapid) && G.props.VAPID_PUB === r.vapid, "VAPID-sleutel gemaakt en in GET");
 }
 
+// ---------- foute codes raden ----------
+{
+  const G = metKlok({ props: { GROEPSCODE: CODE } });
+  ok(vraag(G, A, "Piet").ok, "Piet is al toegelaten");
+  for (let i = 0; i < 5; i++) G.get({ code: "zelfde-fout", apparaat: "a_Herhaal0001" });
+  ok(JSON.parse(G.props.CODEFOUT).p.length === 1, "zelfde apparaat met steeds dezelfde foute code telt één keer");
+  ok(!/zelfde-fout/.test(G.props.CODEFOUT), "de foute code zelf staat niet in de scripteigenschap");
+  for (let i = 0; i < 9; i++) ok(G.get({ code: "raad" + i, apparaat: "a_Rader" + i + "xyz" }).fout === "code", "foute poging " + (i + 2) + ": fout 'code'");
+  ok(G.get({ code: CODE, apparaat: "a_Rader99xyz", naam: "Raad" }).fout === "druk", "na 10 foute pogingen: nieuw apparaat krijgt 'druk', ook met de goede code");
+  ok(G.post({ code: CODE, apparaat: "a_Rader99xyz", rijen: [] }).fout === "druk", "ook bij POST");
+  ok(!(G.blad("apparaten") || []).some(r => r[0] === "a_Rader99xyz"), "dicht: nieuw apparaat komt niet in blad apparaten");
+  ok(vraag(G, A, "Piet").ok, "toegelaten apparaat merkt er niks van");
+  ok(G.get({ code: "nog-fout", apparaat: A }).fout === "code", "toegelaten apparaat met foute code: gewoon 'code'");
+  nu += 61 * 60000;
+  ok(vraag(G, "a_Rader99xyz", "Raad").ok, "na een uur weer open");
+  for (let i = 0; i < 10; i++) G.get({ code: "x" + i, apparaat: "a_Nogeen" + i + "xyz" });
+  ok(G.get({ code: CODE, apparaat: "a_Laat00001" }).fout === "druk", "weer 10 fout: weer dicht");
+  delete G.props.CODEFOUT;
+  ok(vraag(G, "a_Laat00001", "Laat").ok, "scripteigenschap CODEFOUT weghalen: meteen weer open");
+  nu = T0;
+}
+{
+  const G = metKlok({ props: { GROEPSCODE: CODE, MONTEURSCODE: "nep-monteur-9" } });
+  ok(vraag(G, A, "Piet", { monteur: "fout" }).monteur === false && vraag(G, A, "Piet", { monteur: "fout" }).monteur === false, "foute monteurscode: geen monteur");
+  ok(JSON.parse(G.props.MONTFOUT).p.length === 1, "steeds dezelfde foute monteurscode telt één keer");
+  for (let i = 0; i < 9; i++) vraag(G, A, "Piet", { monteur: "m" + i });
+  ok(vraag(G, B, "Kees", { monteur: "nep-monteur-9" }).monteur === false, "na 10 foute monteurscodes: ook de goede code werkt dat uur niet");
+  nu += 61 * 60000;
+  ok(vraag(G, B, "Kees", { monteur: "nep-monteur-9" }).monteur === true, "na een uur: goede monteurscode werkt weer");
+  ok(vraag(G, B, "Kees").monteur === true, "en Kees blijft monteur (blad monteurs)");
+  nu = T0;
+}
+
 // ---------- whitelist ----------
 {
   const G = metKlok({ props: { GROEPSCODE: CODE } });

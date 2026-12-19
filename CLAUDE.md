@@ -101,6 +101,10 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
   (wacht) of 5 min (nee); monteurs: melding bovenin als er een wacht, en apparatenScherm (Instellingen → Apparaten beheren).
   Ook niks tonen (versie 91) als de groepscode niet meer klopt (fout 'code': wpbToegang "code", pas opnieuw proberen na een
   andere code) en zonder groep als dit apparaat al eens bijwerkte (wpbLaatst). Gegevens blijven staan (niet wissen).
+  Foute codes (versie 98): codeToets_ (in plaats van codeOk_ in doGet/doPost) telt verschillende foute pogingen (hash van
+  apparaat|code, POGING_MAX = 10 per POGING_VENSTER = 1 uur, alle apparaten samen) in scripteigenschap CODEFOUT; vol = fout
+  'druk' voor elk apparaat dat niet toegelaten_ is, ook met de goede code. monteurVan_ net zo met MONTFOUT (vol = geen nieuwe
+  monteurs dat uur). App: 'druk' = alleen tekst in de statusregel en elke 5 min opnieuw, wpbToegang blijft zoals het was.
   Bij code of geblokkeerd zegt pushHierAf het push-abonnement op (410 ruimt de regel op); push.aan blijft, zodat
   pushControle hem met de goede code weer aanmeldt.
 - Naam verplicht (versie 93): in de groep zonder goede naam (naamNodig: naamFout(me)) toont render alleen "Hoe heet je?"

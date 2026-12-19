@@ -143,3 +143,7 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
   telefoon waar ze zijn ingevuld, met een melding in het machinevenster; na het bijwerken worden ze vanzelf verstuurd.
 - **Code veranderen:** pas `GROEPSCODE` aan bij de scripteigenschappen. Iedereen moet dan de nieuwe code invullen
   (of een nieuwe link met groep krijgen).
+- **Foute codes raden:** na 10 verschillende foute groepscodes binnen een uur (alle apparaten samen) laat het script
+  tot dat uur om is geen nieuwe apparaten meer toe, ook niet met de goede code. Wie al is toegelaten merkt er niks van.
+  Bij de monteurscode net zo: dan wordt er dat uur niemand monteur bij. Zit het dicht en wil je niet wachten, haal dan de
+  scripteigenschap `CODEFOUT` (groepscode) of `MONTFOUT` (monteurscode) weg.

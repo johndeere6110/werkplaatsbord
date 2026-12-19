@@ -84,6 +84,15 @@ const groep = { code: CODE, aan: true };
   await bijwerken(piet);
   ok(/Groepscode klopt niet/.test(await tekst(piet)) && await doe(piet, "db.meldingen.length > 0"), "code klopt niet meer: melding, gegevens blijven staan");
 
+  // 8. Te vaak een foute code geprobeerd: nieuw apparaat krijgt een uitleg en probeert het later opnieuw
+  G.props.CODEFOUT = JSON.stringify({ t: Date.now(), p: Array.from({ length: 10 }, (_, i) => "h" + i) });
+  const nieuw = await telefoon(browser, G, { wpbGroep: { code: "nieuwe-nep-code", aan: true }, wpbApparaat: "a_NieuwTel0009", wpbNaam: "Jan" });
+  await bijwerken(nieuw);
+  ok(/foute code geprobeerd/.test(await nieuw.textContent("#syncTxt")) && await doe(nieuw, "store.get('wpbToegang', '') === ''"), "script dicht: 'Te vaak een foute code geprobeerd', toegang niet op 'code'");
+  delete G.props.CODEFOUT;
+  await bijwerken(nieuw);
+  ok(!/foute code/.test(await nieuw.textContent("#syncTxt")), "weer open: gewoon bijgewerkt");
+
   await browser.close();
   klaar();
 })().catch(e => { console.log("FOUT " + (e && e.stack || e)); process.exit(1); });
