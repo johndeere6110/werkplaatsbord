@@ -129,4 +129,6 @@ Perceelkaart en de Zaaihulp (johndeere6110.github.io), maar een losse app.
 ## Werkwijze
 - Pas alleen aan wat gevraagd is. Zie je iets anders wat beter kan, noem het dan, maar verander het niet ongevraagd.
 - Bij twijfel over wat er bedoeld wordt: eerst vragen.
-- Eerst testen (bv. met Playwright en een nagebootst Apps Script), dan pas pushen.
+- Eerst testen, dan pas pushen: tests/alles.sh (Playwright + nagebootst Apps Script, zie tests/README.md), alleen met
+  verzonnen gegevens. .github/workflows/pages.yml draait ze bij elke push naar main en publiceert pas als alles goed is
+  (alleen als Pages op "GitHub Actions" staat). Iets nieuws gebouwd: test erbij.
