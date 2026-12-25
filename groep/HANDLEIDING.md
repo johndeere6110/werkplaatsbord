@@ -15,8 +15,9 @@ Eenmalig instellen, daarna gaat het vanzelf. Dit is een eigen groep, los van de 
 2. Haal de voorbeeldtekst weg en plak de inhoud van [`apps-script.gs`](apps-script.gs). Klik op opslaan (schijfje).
 3. Links: **Projectinstellingen** (tandwiel) → onderaan **Scripteigenschappen** → **Scripteigenschap toevoegen**:
    - Eigenschap: `GROEPSCODE`
-   - Waarde: een code die je zelf verzint, bv. `werkplaats-2026-sleutel`. Niet te kort: wie de code kent, kan alles
-     lezen en aanpassen. Gebruik een andere code dan bij de Perceelkaart.
+   - Waarde: `VUL-HIER-JE-EIGEN-CODE-IN` (verzin zelf een lange code en neem niks over uit deze handleiding of de tests:
+     die zijn openbaar). Wie de code kent, kan alles lezen en aanpassen, tenzij je apparaten eerst goedkeurt en een
+     monteurscode instelt (zie verderop). Gebruik een andere code dan bij de Perceelkaart.
 
 ## 3. Publiceren als web-app
 1. Rechtsboven **Implementeren → Nieuwe implementatie**.
